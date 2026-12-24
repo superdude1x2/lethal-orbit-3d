@@ -326,7 +326,7 @@ void Renderer3DS::renderTop(const GameSim& sim) {
 
     // Top HUD Bar (XP + HP + LVL + Time)
     C2D_DrawRectSolid(0, 0, 0.4f, TOP_W, 18.0f, rgba(6, 10, 24, 210));
-    float xpFrac = std::min(1.0f, static_cast<float>(sim.xp) / std::max(1, sim.nextXp));
+    float xpFrac = std::min(1.0f, static_cast<float>(sim.xp) / std::max<int32_t>(1, sim.nextXp));
     C2D_DrawRectSolid(0, 16.0f, 0.42f, TOP_W * xpFrac, 2.5f, rgba(0, 245, 255));
     float hpFrac = std::max(0.0f, std::min(1.0f, sim.hp / std::max(1.0f, sim.maxHp)));
     C2D_DrawRectSolid(6.0f, 5.0f, 0.42f, 92.0f, 7.0f, rgba(40, 12, 20));
