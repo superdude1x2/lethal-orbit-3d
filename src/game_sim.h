@@ -103,6 +103,7 @@ struct Enemy {
     float bossBeamAngle;
     float bossDroneTimer;
     float bossSniperTimer;
+    char bossAbilText[48];
 };
 
 struct Bullet {

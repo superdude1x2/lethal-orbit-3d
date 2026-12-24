@@ -117,7 +117,18 @@ void Renderer3DS::drawEnemyVisual(float ex, float ey, int type, float size, floa
             float oy = ey + std::sin(sa) * (size + 5.0f);
             C2D_DrawCircleSolid(ox, oy, 0.19f, 3.2f, mainCol);
         }
-        drawRectBorder(ex - size, ey - size, size * 2.0f, size * 2.0f, 2.5f, rgba(48, 8, 18), mainCol);
+        // Outer crimson hexagon hull with bright glowing rim
+        float bhx[6], bhy[6];
+        for (int h = 0; h < 6; ++h) {
+            float ha = animAngle * 0.4f + (kTwoPi / 6.0f) * h;
+            bhx[h] = ex + std::cos(ha) * size;
+            bhy[h] = ey + std::sin(ha) * size;
+        }
+        for (int h = 0; h < 6; ++h) {
+            int hn = (h + 1) % 6;
+            C2D_DrawTriangle(ex, ey, rgba(42, 6, 16), bhx[h], bhy[h], rgba(110, 10, 28), bhx[hn], bhy[hn], rgba(110, 10, 28), 0.20f);
+            C2D_DrawLine(bhx[h], bhy[h], mainCol, bhx[hn], bhy[hn], mainCol, 2.2f, 0.21f);
+        }
         // Inner counter-rotating core diamond
         float c2 = std::cos(-animAngle * 1.5f), s2 = std::sin(-animAngle * 1.5f);
         float d = size * 0.68f;
@@ -357,10 +368,7 @@ void Renderer3DS::renderTop(const GameSim& sim) {
         }
     }
 
-    // C-Stick aim reticle
-    float retX = sim.player.x + ox + std::cos(sim.player.aimAngle) * 28.0f;
-    float retY = sim.player.y + oy + std::sin(sim.player.aimAngle) * 28.0f;
-    C2D_DrawCircleSolid(retX, retY, 0.27f, 2.0f, rgba(255, 220, 80, 180));
+    // Yellow orientation dot removed per user request
 
     // Orbitals: glowing white squares spinning around their own center while orbiting!
     bool evoOrb = (sim.uLevels[UPG_ORBITAL] >= 10);
@@ -370,24 +378,36 @@ void Renderer3DS::renderTop(const GameSim& sim) {
         float obx = sim.player.x + ox + std::cos(a) * sim.player.orbitalDist;
         float oby = sim.player.y + oy + std::sin(a) * sim.player.orbitalDist;
         float selfAng = static_cast<float>(sim.frames) * 0.14f + i * 0.8f;
-        float r = 4.6f;
+        float r = 2.3f; // 50% smaller glowing white spinning squares!
         float c0 = std::cos(selfAng), s0 = std::sin(selfAng);
         float px[4] = { obx + ( c0 - s0) * r, obx + (-c0 - s0) * r, obx + (-c0 + s0) * r, obx + ( c0 + s0) * r };
         float py[4] = { oby + ( s0 + c0) * r, oby + (-s0 + c0) * r, oby + (-s0 - c0) * r, oby + ( s0 - c0) * r };
-        C2D_DrawCircleSolid(obx, oby, 0.26f, 6.2f, rgb(oc, 70)); // soft glow
+        C2D_DrawCircleSolid(obx, oby, 0.26f, 3.4f, rgb(oc, 75)); // soft glow
         C2D_DrawTriangle(px[0], py[0], rgb(oc), px[1], py[1], rgb(oc), px[2], py[2], rgb(oc), 0.28f);
         C2D_DrawTriangle(px[0], py[0], rgb(oc), px[2], py[2], rgb(oc), px[3], py[3], rgb(oc), 0.28f);
     }
     for (int i = 0; i < sim.subShieldCount; ++i) {
         float a = sim.player.subOrbitAngle + (kTwoPi / sim.subShieldCount) * i;
-        C2D_DrawCircleSolid(sim.player.x + ox + std::cos(a) * 18.0f,
-                            sim.player.y + oy + std::sin(a) * 18.0f,
-                            0.28f, 3.2f, rgba(120, 220, 255));
+        float sx = sim.player.x + ox + std::cos(a) * 18.0f;
+        float sy = sim.player.y + oy + std::sin(a) * 18.0f;
+        float ta = a + 1.57f;
+        float ca = std::cos(ta), sa = std::sin(ta);
+        uint32_t pCol = (sim.uLevels[UPG_SUB_SHIELD] >= 10) ? rgb(getEvoColor(sim.save.equippedSkin)) : rgba(190, 90, 255);
+        C2D_DrawTriangle(sx + ca * 3.4f, sy + sa * 3.4f, pCol,
+                         sx - ca * 2.2f - sa * 2.4f, sy - sa * 2.2f + ca * 2.4f, rgba(120, 30, 200),
+                         sx - ca * 2.2f + sa * 2.4f, sy - sa * 2.2f - ca * 2.4f, rgba(120, 30, 200), 0.28f);
     }
 
-    // Companion drones
+    // Companion drones: mini white triangles pointing along velocity/aim
     for (int i = 0; i < sim.droneCount; ++i) {
-        C2D_DrawCircleSolid(sim.drones[i].x + ox, sim.drones[i].y + oy, 0.27f, 3.8f, rgba(80, 255, 180));
+        const Drone& dr = sim.drones[i];
+        float dx = dr.x + ox, dy = dr.y + oy;
+        float da = (std::fabs(dr.vx) + std::fabs(dr.vy) > 0.2f) ? std::atan2(dr.vy, dr.vx) : sim.player.aimAngle;
+        float ca = std::cos(da), sa = std::sin(da);
+        uint32_t dCol = (sim.uLevels[UPG_DRONE] >= 10) ? rgb(getEvoColor(sim.save.equippedSkin)) : rgba(255, 255, 255);
+        C2D_DrawTriangle(dx + ca * 4.4f, dy + sa * 4.4f, dCol,
+                         dx - ca * 2.8f - sa * 2.8f, dy - sa * 2.8f + ca * 2.8f, rgba(200, 220, 255),
+                         dx - ca * 2.8f + sa * 2.8f, dy - sa * 2.8f - ca * 2.8f, rgba(200, 220, 255), 0.27f);
     }
 
     // Enemies (layered glowing neon designs matching Windows version!)
@@ -502,7 +522,7 @@ void Renderer3DS::renderTop(const GameSim& sim) {
     C2D_DrawRectSolid(6.0f, 5.0f, 0.42f, 92.0f, 7.0f, rgba(40, 12, 20));
     C2D_DrawRectSolid(6.0f, 5.0f, 0.43f, 92.0f * hpFrac, 7.0f, hpFrac > 0.35f ? rgba(0, 255, 160) : rgba(255, 34, 85));
 
-    char buf[64];
+    char buf[96];
     std::snprintf(buf, sizeof(buf), "LVL %d", sim.level);
     drawText(106.0f, 2.0f, 0.38f, rgba(0, 245, 255), buf);
     std::snprintf(buf, sizeof(buf), "K:%" PRId32 "  BITS:%" PRId32, sim.runKills, sim.runBits);
@@ -518,7 +538,7 @@ void Renderer3DS::renderTop(const GameSim& sim) {
         float bFrac = std::max(0.0f, std::min(1.0f, boss.hp / std::max(1.0f, boss.maxHp)));
         drawRectBorder(50.0f, 22.0f, 300.0f, 10.0f, 1.0f, rgba(30, 5, 12, 220), rgba(255, 34, 85));
         C2D_DrawRectSolid(51.0f, 23.0f, 0.44f, 298.0f * bFrac, 8.0f, rgba(255, 34, 85));
-        std::snprintf(buf, sizeof(buf), "DREADNOUGHT TIER %d", boss.bossTier);
+        std::snprintf(buf, sizeof(buf), "DREADNOUGHT T%d [%s]", boss.bossTier, boss.bossAbilText);
         drawText(200.0f, 21.0f, 0.28f, rgba(255, 240, 240), buf, true);
     }
 

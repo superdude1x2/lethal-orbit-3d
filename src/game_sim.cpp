@@ -229,7 +229,7 @@ void GameSim::startRun() {
     player.subOrbitAngle = 0.0f;
     player.orbitalDist = 28.0f;
     player.spinRate = 0.07f;
-    player.magnetRadius = 46.0f + save.magLvl * 14.0f;
+    player.magnetRadius = 14.0f + save.magLvl * 7.0f;
     player.invulnTimer = 45.0f;
     player.hitFlash = 0.0f;
     player.dashTimer = 0.0f;
@@ -419,15 +419,50 @@ void GameSim::spawnBossWave() {
         e.hp = e.maxHp;
         e.speed = 0.55f + std::min(0.45f, tier * 0.04f);
         e.fireTimer = 45.0f;
-        e.bossOrbitals = std::min(6, 2 + tier / 2);
-        e.bossSubShields = std::min(4, tier / 3);
-        e.bossMultishot = std::min(5, 1 + tier / 2);
-        e.bossBeamLevel = (tier >= 2) ? 1 : 0;
-        e.bossDronesCount = std::min(4, tier / 2);
-        e.bossSnipers = (tier >= 3) ? 1 : 0;
-        e.bossRegenRate = tier * 0.25f;
+        e.bossOrbitals = 0;
+        e.bossSubShields = 0;
+        e.bossMultishot = 1;
+        e.bossBeamLevel = 0;
+        e.bossDronesCount = 0;
+        e.bossSnipers = 0;
+        e.bossRegenRate = 0.0f;
         e.bossDroneTimer = 180.0f;
         e.bossSniperTimer = 140.0f;
+        std::strncpy(e.bossAbilText, "STANDARD", sizeof(e.bossAbilText) - 1);
+        e.bossAbilText[sizeof(e.bossAbilText) - 1] = '\0';
+
+        if (tier >= 4) {
+            // Smooth ramping: Boss 4-6 = 1 ability, 7-9 = 2, 10-12 = 3, etc.
+            int numAbils = std::min(7, 1 + (tier - 4) / 3);
+            int power = 1 + (tier - 4) / 2;
+            static const char* const kAbilNames[7] = {
+                "ORB", "SHD", "MLT", "BEAM", "DRN", "RGN", "VOID"
+            };
+            bool picked[7] = {};
+            char tagBuf[48];
+            std::size_t pos = 0;
+            tagBuf[0] = '\0';
+            for (int k = 0; k < numAbils; ++k) {
+                int idx = randInt(0, 6);
+                while (picked[idx]) idx = (idx + 1) % 7;
+                picked[idx] = true;
+                switch (idx) {
+                    case 0: e.bossOrbitals    = std::min(6, 2 + power / 2); break;
+                    case 1: e.bossSubShields  = std::min(4, 1 + power / 2); break;
+                    case 2: e.bossMultishot   = std::min(6, 2 + power / 2); break;
+                    case 3: e.bossBeamLevel   = std::min(4, 1 + power / 3); break;
+                    case 4: e.bossDronesCount = std::min(4, 1 + power / 2); break;
+                    case 5: e.bossRegenRate   = 0.35f * power; break;
+                    case 6: e.bossSnipers     = std::min(3, 1 + power / 3); break;
+                }
+                int written = std::snprintf(tagBuf + pos, sizeof(tagBuf) - pos,
+                                            "%s%s", (k > 0 ? "+" : ""), kAbilNames[idx]);
+                if (written > 0 && pos + static_cast<std::size_t>(written) < sizeof(tagBuf)) {
+                    pos += static_cast<std::size_t>(written);
+                }
+            }
+            std::memcpy(e.bossAbilText, tagBuf, pos + 1);
+        }
         save.seenEnemiesMask |= (1u << ENEMY_DREADNOUGHT);
         addShockwave(sx, sy, 85.0f, {255, 20, 60});
     }
@@ -530,7 +565,7 @@ void GameSim::applyUpgrade(int upgId) {
             orbitalsCount++;
             break;
         case UPG_MAGNET:
-            player.magnetRadius += 28.0f;
+            player.magnetRadius += 14.0f;
             player.magnetUpgrades++;
             if (player.magnetUpgrades >= 10) player.magnetRadius = 1600.0f;
             break;
