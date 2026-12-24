@@ -326,6 +326,297 @@ void Renderer3DS::renderTop(const GameSim& sim) {
         return;
     }
 
+
+    // Ability Archive live animated preview (clean dark neon grid, no frozen last run!)
+    if (sim.state == STATE_ARCHIVE) {
+        float cx = TOP_W * 0.5f;
+        float cy = TOP_H * 0.54f;
+        float t = static_cast<float>(sim.frames) * 0.05f;
+        int id = sim.archiveCursor;
+        if (id < 0 || id >= NUM_UPGRADES) id = 0;
+        const UpgradeDef& u = kUpgrades[id];
+        int sk = sim.save.equippedSkin;
+        int ht = sim.save.equippedHat;
+
+        drawText(cx, 16.0f, 0.56f, rgba(0, 245, 255), "ABILITY ARCHIVE", true);
+        C2D_DrawCircleSolid(cx, cy, 0.12f, 56.0f, rgba(0, 180, 255, 22));
+
+        // Position ship on left for directional weapons, centered for radial/utility upgrades
+        float sx = cx, sy = cy;
+        float shipRot = 0.0f;
+        bool drawShipNow = true;
+
+        switch (id) {
+            case UPG_REPAIR: {
+                float pulse = 18.0f + std::fmod(t * 14.0f, 28.0f);
+                uint8_t a = static_cast<uint8_t>(std::max(0.0f, 200.0f - (pulse - 18.0f) * 6.5f));
+                drawRectBorder(cx - pulse, cy - pulse, pulse * 2.0f, pulse * 2.0f, 1.2f, rgba(0,0,0,0), rgba(0, 255, 160, a));
+                for (int i = 0; i < 4; ++i) {
+                    float px = cx + std::cos(t + i * 1.57f) * 26.0f;
+                    float py = cy + std::sin(t * 0.8f + i * 1.57f) * 18.0f - std::fmod(t * 8.0f + i * 6.0f, 16.0f);
+                    C2D_DrawRectSolid(px - 1.5f, py - 5.0f, 0.28f, 3.0f, 10.0f, rgba(0, 255, 160, 210));
+                    C2D_DrawRectSolid(px - 5.0f, py - 1.5f, 0.28f, 10.0f, 3.0f, rgba(0, 255, 160, 210));
+                }
+                shipRot = -1.57f;
+                break;
+            }
+            case UPG_PLATING: {
+                float sr = 30.0f + std::sin(t * 1.6f) * 2.0f;
+                float srot = t * 0.35f;
+                for (int i = 0; i < 6; ++i) {
+                    float a0 = srot + (kTwoPi / 6.0f) * i;
+                    float a1 = srot + (kTwoPi / 6.0f) * ((i + 1) % 6);
+                    C2D_DrawLine(cx + std::cos(a0) * sr, cy + std::sin(a0) * sr, rgba(0, 220, 255, 220),
+                                 cx + std::cos(a1) * sr, cy + std::sin(a1) * sr, rgba(0, 220, 255, 220), 1.8f, 0.29f);
+                }
+                shipRot = srot;
+                break;
+            }
+            case UPG_THRUSTERS: {
+                sx = cx + 18.0f + std::sin(t * 1.2f) * 12.0f;
+                for (int i = 0; i < 7; ++i) {
+                    float ly = cy - 36.0f + i * 12.0f;
+                    float lx = cx - 90.0f + std::fmod(t * 110.0f + i * 37.0f, 130.0f);
+                    C2D_DrawLine(lx, ly, rgba(0, 245, 255, 0), lx + 34.0f, ly, rgba(0, 245, 255, 180), 1.6f, 0.18f);
+                }
+                // Afterimages
+                drawShip(sx - 20.0f, sy, 0.0f, sk, ht, 1.5f);
+                C2D_DrawCircleSolid(sx - 20.0f, sy, 0.23f, 16.0f, rgba(6, 10, 20, 140));
+                break;
+            }
+            case UPG_OVERCLOCK: {
+                sx = cx - 64.0f;
+                for (int i = 0; i < 5; ++i) {
+                    float bx = sx + 24.0f + std::fmod(t * 145.0f + i * 32.0f, 160.0f);
+                    C2D_DrawCircleSolid(bx, sy, 0.25f, 4.2f, rgba(255, 200, 60));
+                    C2D_DrawLine(bx - 12.0f, sy, rgba(255, 140, 20, 40), bx, sy, rgba(255, 220, 100, 230), 2.5f, 0.24f);
+                }
+                C2D_DrawCircleSolid(sx + 18.0f, sy, 0.26f, 6.0f + std::sin(t * 8.0f) * 2.5f, rgba(255, 200, 60, 120));
+                break;
+            }
+            case UPG_MULTISHOT: {
+                sx = cx - 64.0f;
+                for (int lane = -1; lane <= 1; ++lane) {
+                    float ang = lane * 0.24f;
+                    for (int i = 0; i < 3; ++i) {
+                        float dist = 24.0f + std::fmod(t * 100.0f + i * 52.0f, 155.0f);
+                        float bx = sx + std::cos(ang) * dist;
+                        float by = sy + std::sin(ang) * dist;
+                        C2D_DrawCircleSolid(bx, by, 0.25f, 3.8f, rgba(0, 245, 255));
+                    }
+                }
+                break;
+            }
+            case UPG_EXPAND: {
+                float r = 36.0f + std::sin(t * 1.4f) * 22.0f;
+                for (int i = 0; i < 3; ++i) {
+                    float a = t * 1.1f + (kTwoPi / 3.0f) * i;
+                    float obx = cx + std::cos(a) * r;
+                    float oby = cy + std::sin(a) * r;
+                    float sa = t * 3.0f + i;
+                    float c0 = std::cos(sa) * 4.6f, s0 = std::sin(sa) * 4.6f;
+                    C2D_DrawTriangle(obx + c0 - s0, oby + s0 + c0, rgba(255,255,255),
+                                     obx - c0 - s0, oby - s0 + c0, rgba(255,255,255),
+                                     obx - c0 + s0, oby - s0 - c0, rgba(255,255,255), 0.28f);
+                    C2D_DrawTriangle(obx + c0 - s0, oby + s0 + c0, rgba(255,255,255),
+                                     obx - c0 + s0, oby - s0 - c0, rgba(255,255,255),
+                                     obx + c0 + s0, oby + s0 - c0, rgba(255,255,255), 0.28f);
+                }
+                shipRot = -1.57f;
+                break;
+            }
+            case UPG_ORBITAL: {
+                for (int i = 0; i < 4; ++i) {
+                    float a = t * 1.6f + (kTwoPi / 4.0f) * i;
+                    float obx = cx + std::cos(a) * 38.0f;
+                    float oby = cy + std::sin(a) * 38.0f;
+                    float sa = t * 3.2f + i * 0.8f;
+                    float c0 = std::cos(sa) * 4.5f, s0 = std::sin(sa) * 4.5f;
+                    C2D_DrawCircleSolid(obx, oby, 0.26f, 6.2f, rgba(255, 255, 255, 75));
+                    C2D_DrawTriangle(obx + c0 - s0, oby + s0 + c0, rgba(255,255,255),
+                                     obx - c0 - s0, oby - s0 + c0, rgba(255,255,255),
+                                     obx - c0 + s0, oby - s0 - c0, rgba(255,255,255), 0.28f);
+                    C2D_DrawTriangle(obx + c0 - s0, oby + s0 + c0, rgba(255,255,255),
+                                     obx - c0 + s0, oby - s0 - c0, rgba(255,255,255),
+                                     obx + c0 + s0, oby + s0 - c0, rgba(255,255,255), 0.28f);
+                }
+                shipRot = -1.57f;
+                break;
+            }
+            case UPG_MAGNET: {
+                float mr = 58.0f + std::sin(t * 2.0f) * 5.0f;
+                int segs = 24;
+                for (int k = 0; k < segs; k += 2) {
+                    float a0 = t * 0.25f + (kTwoPi / segs) * k;
+                    float a1 = t * 0.25f + (kTwoPi / segs) * (k + 1);
+                    C2D_DrawLine(cx + std::cos(a0) * mr, cy + std::sin(a0) * mr, rgba(60, 255, 130, 140),
+                                 cx + std::cos(a1) * mr, cy + std::sin(a1) * mr, rgba(60, 255, 130, 140), 1.4f, 0.18f);
+                }
+                for (int i = 0; i < 6; ++i) {
+                    float p = std::fmod(t * 0.7f + i * 0.17f, 1.0f);
+                    float dist = 56.0f * (1.0f - p) + 12.0f * p;
+                    float a = (kTwoPi / 6.0f) * i + t * 0.2f;
+                    C2D_DrawCircleSolid(cx + std::cos(a) * dist, cy + std::sin(a) * dist, 0.24f, 3.6f, rgba(0, 255, 180));
+                }
+                shipRot = -1.57f;
+                break;
+            }
+            case UPG_SPIN: {
+                for (int i = 0; i < 4; ++i) {
+                    float a = t * 3.8f + (kTwoPi / 4.0f) * i;
+                    float obx = cx + std::cos(a) * 40.0f;
+                    float oby = cy + std::sin(a) * 40.0f;
+                    for (int tr = 1; tr <= 3; ++tr) {
+                        float ta = a - tr * 0.22f;
+                        C2D_DrawCircleSolid(cx + std::cos(ta) * 40.0f, cy + std::sin(ta) * 40.0f,
+                                            0.23f, 3.8f - tr * 0.6f, rgba(0, 245, 255, 140 - tr * 35));
+                    }
+                    float sa = t * 6.0f + i;
+                    float c0 = std::cos(sa) * 4.5f, s0 = std::sin(sa) * 4.5f;
+                    C2D_DrawTriangle(obx + c0 - s0, oby + s0 + c0, rgba(255,255,255),
+                                     obx - c0 - s0, oby - s0 + c0, rgba(255,255,255),
+                                     obx - c0 + s0, oby - s0 - c0, rgba(255,255,255), 0.28f);
+                    C2D_DrawTriangle(obx + c0 - s0, oby + s0 + c0, rgba(255,255,255),
+                                     obx - c0 + s0, oby - s0 - c0, rgba(255,255,255),
+                                     obx + c0 + s0, oby + s0 - c0, rgba(255,255,255), 0.28f);
+                }
+                shipRot = -1.57f;
+                break;
+            }
+            case UPG_PHALANX: {
+                sx = cx - 24.0f;
+                for (int k = -6; k <= 6; ++k) {
+                    float a = (k / 6.0f) * 0.95f;
+                    C2D_DrawCircleSolid(sx + std::cos(a) * 34.0f, sy + std::sin(a) * 34.0f,
+                                        0.28f, 3.6f, rgba(0, 245, 255, 235));
+                }
+                // Incoming red shots stopping at arc
+                for (int i = 0; i < 3; ++i) {
+                    float p = std::fmod(t * 0.85f + i * 0.33f, 1.0f);
+                    float bx = sx + 120.0f * (1.0f - p) + 36.0f * p;
+                    float by = sy + (i - 1) * 16.0f;
+                    C2D_DrawCircleSolid(bx, by, 0.25f, 3.5f, rgba(255, 60, 80));
+                }
+                break;
+            }
+            case UPG_SUB_SHIELD: {
+                for (int i = 0; i < 4; ++i) {
+                    float a = -t * 2.4f + (kTwoPi / 4.0f) * i;
+                    float sx2 = cx + std::cos(a) * 32.0f;
+                    float sy2 = cy + std::sin(a) * 32.0f;
+                    float ta = a - 1.57f;
+                    float ca = std::cos(ta), sa = std::sin(ta);
+                    C2D_DrawTriangle(sx2 + ca * 6.5f, sy2 + sa * 6.5f, rgba(190, 90, 255),
+                                     sx2 - ca * 4.2f - sa * 4.6f, sy2 - sa * 4.2f + ca * 4.6f, rgba(120, 30, 200),
+                                     sx2 - ca * 4.2f + sa * 4.6f, sy2 - sa * 4.2f - ca * 4.6f, rgba(120, 30, 200), 0.28f);
+                }
+                shipRot = -1.57f;
+                break;
+            }
+            case UPG_DRONE: {
+                sx = cx - 52.0f;
+                float tx = cx + 68.0f, ty = cy + std::sin(t * 0.9f) * 20.0f;
+                drawEnemyVisual(tx, ty, ENEMY_SCRAPPER, 10.0f, 3.14f, t, false, false, 0, 0);
+                for (int i = 0; i < 2; ++i) {
+                    float a = t * 1.9f + i * 3.14f;
+                    float dx = tx + std::cos(a) * 32.0f;
+                    float dy = ty + std::sin(a) * 26.0f;
+                    float da = std::atan2(ty - dy, tx - dx);
+                    float ca = std::cos(da), sa = std::sin(da);
+                    C2D_DrawTriangle(dx + ca * 6.5f, dy + sa * 6.5f, rgba(255, 255, 255),
+                                     dx - ca * 4.0f - sa * 4.0f, dy - sa * 4.0f + ca * 4.0f, rgba(200, 220, 255),
+                                     dx - ca * 4.0f + sa * 4.0f, dy - sa * 4.0f - ca * 4.0f, rgba(200, 220, 255), 0.28f);
+                }
+                break;
+            }
+            case UPG_NEON_BEAM: {
+                sx = cx - 72.0f;
+                float tx = cx + 82.0f;
+                float bw = 4.5f + std::sin(t * 6.0f) * 1.2f;
+                C2D_DrawLine(sx + 16.0f, sy, rgba(0, 245, 255, 235), tx, sy, rgba(0, 245, 255, 160), bw, 0.24f);
+                C2D_DrawLine(sx + 16.0f, sy, rgba(255, 255, 255, 235), tx, sy, rgba(255, 255, 255, 120), bw * 0.4f, 0.25f);
+                C2D_DrawCircleSolid(tx, sy, 0.27f, 9.0f + std::sin(t * 10.0f) * 2.5f, rgba(0, 245, 255, 140));
+                drawEnemyVisual(tx, sy, ENEMY_BRUTE, 12.0f, 3.14f, t, (sim.frames & 4) != 0, false, 0, 0);
+                break;
+            }
+            case UPG_NANO_REGEN: {
+                float flap = std::sin(t * 2.6f) * 6.0f;
+                C2D_DrawTriangle(cx - 10.0f, cy, rgba(200, 255, 230, 220),
+                                 cx - 44.0f, cy - 22.0f + flap, rgba(200, 255, 230, 220),
+                                 cx - 34.0f, cy + 12.0f + flap * 0.5f, rgba(255, 255, 255, 110), 0.26f);
+                C2D_DrawTriangle(cx + 10.0f, cy, rgba(200, 255, 230, 220),
+                                 cx + 44.0f, cy - 22.0f + flap, rgba(200, 255, 230, 220),
+                                 cx + 34.0f, cy + 12.0f + flap * 0.5f, rgba(255, 255, 255, 110), 0.26f);
+                shipRot = -1.57f;
+                break;
+            }
+            case UPG_VOID_ANCHOR: {
+                sx = cx - 64.0f;
+                float vx = cx + 44.0f;
+                float pr = 44.0f + std::sin(t * 2.2f) * 5.0f;
+                C2D_DrawCircleSolid(vx, cy, 0.14f, pr, rgba(120, 0, 255, 70));
+                C2D_DrawCircleSolid(vx, cy, 0.18f, 12.0f, rgba(220, 120, 255, 235));
+                for (int i = 0; i < 6; ++i) {
+                    float a = t * 2.2f + (kTwoPi / 6.0f) * i;
+                    float dist = 16.0f + std::fmod(t * -24.0f + 200.0f + i * 7.0f, 34.0f);
+                    C2D_DrawCircleSolid(vx + std::cos(a) * dist, cy + std::sin(a) * dist, 0.22f, 3.2f, rgba(255, 80, 140));
+                }
+                break;
+            }
+            case UPG_COMPACT_SHIELD: {
+                float outer = 34.0f - std::fmod(t * 10.0f, 16.0f);
+                for (int i = 0; i < 16; i += 2) {
+                    float a0 = (kTwoPi / 16.0f) * i + t * 0.5f;
+                    float a1 = (kTwoPi / 16.0f) * (i + 1) + t * 0.5f;
+                    C2D_DrawLine(cx + std::cos(a0) * outer, cy + std::sin(a0) * outer, rgba(255, 200, 60, 190),
+                                 cx + std::cos(a1) * outer, cy + std::sin(a1) * outer, rgba(255, 200, 60, 190), 1.4f, 0.24f);
+                }
+                shipRot = -1.57f;
+                break;
+            }
+            default: break;
+        }
+
+        if (drawShipNow) {
+            drawShip(sx, sy, shipRot, sk, ht, 1.75f);
+        }
+
+        char ab[80];
+        int reqBoss = GameSim::getUpgradeUnlockBoss(id);
+        if (reqBoss == 0) std::snprintf(ab, sizeof(ab), "%s   //   AVAILABLE FROM LVL 1", u.fullName);
+        else std::snprintf(ab, sizeof(ab), "%s   //   UNLOCKS AFTER BOSS #%d", u.fullName, reqBoss);
+        drawText(cx, 208.0f, 0.38f, rgba(235, 245, 255), ab, true);
+        return;
+    }
+
+    // Bestiary top-screen preview (clean dark neon grid, silhouette when locked!)
+    if (sim.state == STATE_BESTIARY) {
+        float cx = TOP_W * 0.5f;
+        float cy = TOP_H * 0.52f;
+        int idx = sim.bestiaryCursor;
+        if (idx < 0 || idx >= NUM_BESTIARY) idx = 0;
+        bool unlocked = (sim.save.enemyKills[idx] > 0);
+        drawText(cx, 18.0f, 0.56f, rgba(255, 60, 100), "THREAT DATABASE", true);
+        if (!unlocked) {
+            C2D_DrawCircleSolid(cx, cy, 0.18f, 38.0f, rgba(24, 16, 30, 235));
+            drawRectBorder(cx - 42.0f, cy - 42.0f, 84.0f, 84.0f, 1.5f, rgba(0, 0, 0, 0), rgba(110, 60, 85, 190));
+            drawText(cx, cy - 18.0f, 1.0f, rgba(160, 100, 130), "?", true);
+            drawText(cx, 206.0f, 0.40f, rgba(200, 140, 160), "LOCKED  //  DEFEAT 1 TO UNLOCK", true);
+        } else {
+            const BestiaryDef& b = kBestiary[idx];
+            C2D_DrawCircleSolid(cx, cy, 0.14f, 52.0f, rgb(b.color, 40));
+            drawEnemyVisual(cx, cy, idx, idx == ENEMY_DREADNOUGHT ? 30.0f : 26.0f,
+                            -1.57f, static_cast<float>(sim.frames) * 0.035f, false,
+                            idx == ENEMY_AEGIS,
+                            idx == ENEMY_DREADNOUGHT ? 3 : 0,
+                            idx == ENEMY_DREADNOUGHT ? 2 : 0);
+            char bb[80];
+            std::snprintf(bb, sizeof(bb), "%s   //   KILLS: %" PRIu32, b.name, sim.save.enemyKills[idx]);
+            drawText(cx, 206.0f, 0.40f, rgb(b.color), bb, true);
+        }
+        return;
+    }
+
     // Title screen showcase
     if (sim.state == STATE_TITLE) {
         float cx = TOP_W * 0.5f;
@@ -753,14 +1044,33 @@ void Renderer3DS::renderBottomBestiary(const GameSim& sim) {
     drawRectBorder(220.0f, 6.0f, 92.0f, 24.0f, 1.0f, rgba(35, 14, 22), rgba(255, 60, 100));
     drawText(266.0f, 11.0f, 0.34f, rgba(255, 255, 255), "BACK [B]", true);
     drawText(12.0f, 10.0f, 0.46f, rgba(255, 60, 100), "THREAT DATABASE");
-    const BestiaryDef& b = kBestiary[sim.bestiaryCursor];
+    int idx = sim.bestiaryCursor;
+    if (idx < 0 || idx >= NUM_BESTIARY) idx = 0;
+    uint32_t kills = sim.save.enemyKills[idx];
+    bool unlocked = (kills > 0);
+    if (!unlocked) {
+        drawRectBorder(14.0f, 44.0f, 292.0f, 150.0f, 1.5f, rgba(18, 12, 22), rgba(110, 60, 85));
+        C2D_DrawCircleSolid(266.0f, 88.0f, 0.22f, 18.0f, rgba(28, 20, 34));
+        drawText(266.0f, 77.0f, 0.65f, rgba(160, 100, 130), "?", true);
+        char hdr[48];
+        std::snprintf(hdr, sizeof(hdr), "[%d/%d] ???", idx + 1, NUM_BESTIARY);
+        drawText(24.0f, 58.0f, 0.48f, rgba(190, 130, 155), hdr);
+        drawText(24.0f, 92.0f, 0.36f, rgba(255, 140, 160), "LOCKED - DEFEAT TO UNLOCK");
+        drawText(24.0f, 126.0f, 0.34f, rgba(170, 155, 185), "Destroy at least 1 on this save slot.");
+        drawText(160.0f, 212.0f, 0.32f, rgba(160, 200, 225), "D-PAD UP / DOWN TO BROWSE", true);
+        return;
+    }
+    const BestiaryDef& b = kBestiary[idx];
     drawRectBorder(14.0f, 44.0f, 292.0f, 150.0f, 1.5f, rgba(22, 12, 26), rgb(b.color));
-    drawEnemyVisual(266.0f, 88.0f, sim.bestiaryCursor, 16.0f, -1.57f, static_cast<float>(sim.frames) * 0.04f, false, sim.bestiaryCursor == ENEMY_AEGIS, sim.bestiaryCursor == ENEMY_DREADNOUGHT ? 3 : 0, sim.bestiaryCursor == ENEMY_DREADNOUGHT ? 2 : 0);
+    drawEnemyVisual(266.0f, 88.0f, idx, 16.0f, -1.57f, static_cast<float>(sim.frames) * 0.04f, false, idx == ENEMY_AEGIS, idx == ENEMY_DREADNOUGHT ? 3 : 0, idx == ENEMY_DREADNOUGHT ? 2 : 0);
     drawText(24.0f, 58.0f, 0.48f, rgb(b.color), b.name);
     char stats[64];
     std::snprintf(stats, sizeof(stats), "HP: %s   SPD: %s   AI: %s", b.hpLabel, b.spdLabel, b.behLabel);
     drawText(24.0f, 88.0f, 0.34f, rgba(255, 220, 160), stats);
-    drawText(24.0f, 124.0f, 0.36f, rgba(235, 240, 255), b.desc);
+    char kbuf[48];
+    std::snprintf(kbuf, sizeof(kbuf), "DEFEATED: %" PRIu32, kills);
+    drawText(24.0f, 108.0f, 0.33f, rgba(0, 255, 160), kbuf);
+    drawText(24.0f, 132.0f, 0.36f, rgba(235, 240, 255), b.desc);
     drawText(160.0f, 212.0f, 0.32f, rgba(160, 200, 225), "D-PAD UP / DOWN TO BROWSE", true);
 }
 

@@ -40,7 +40,7 @@ constexpr int NUM_ACHIEVEMENTS = 12;
 constexpr int NUM_MODES        = 5;
 
 constexpr uint32_t SAVE_MAGIC   = 0x4E533344u; // "NS3D"
-constexpr uint32_t SAVE_VERSION = 1u;
+constexpr uint32_t SAVE_VERSION = 2u;
 
 struct ColorRGB {
     uint8_t r, g, b;
@@ -162,6 +162,7 @@ struct SaveData {
     uint8_t preferredMode;
     uint32_t seenAbilsMask;
     uint32_t seenEnemiesMask;
+    uint32_t enemyKills[NUM_BESTIARY];
     uint32_t crc32;
 };
 

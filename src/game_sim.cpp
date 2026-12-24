@@ -222,7 +222,7 @@ void GameSim::startRun() {
     player.size = 7.5f;
     player.accel = 0.28f + save.spdLvl * 0.03f;
     player.drag = 0.87f;
-    player.fireRate = std::max(6.0f, 22.0f * std::pow(0.92f, static_cast<float>(save.rateLvl)));
+    player.fireRate = std::max(12.0f, 88.0f * std::pow(0.90f, static_cast<float>(save.rateLvl))); // 75% slower base (4x cooldown)
     player.fireTimer = 0.0f;
     player.aimAngle = -kPi * 0.5f;
     player.beamAngle = -kPi * 0.5f;
@@ -479,6 +479,9 @@ void GameSim::killEnemy(int idx) {
 
     runKills++;
     save.statsKills++;
+    if (e.type >= 0 && e.type < NUM_BESTIARY) {
+        save.enemyKills[e.type]++;
+    }
     saveDirty = true;
 
     ColorRGB c = kBestiary[e.type].color;
@@ -554,7 +557,7 @@ void GameSim::applyUpgrade(int upgId) {
             inRunSpeedUpgrades++;
             break;
         case UPG_OVERCLOCK:
-            player.fireRate = std::max(3.5f, player.fireRate * 0.8f);
+            player.fireRate = std::max(8.0f, player.fireRate * 0.78f);
             break;
         case UPG_MULTISHOT:
             player.multishotCount++;

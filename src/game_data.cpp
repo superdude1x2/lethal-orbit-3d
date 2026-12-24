@@ -182,7 +182,10 @@ static void ensureParentDir(const char* path) {
     char tmp[256];
     std::strncpy(tmp, path, sizeof(tmp) - 1);
     tmp[sizeof(tmp) - 1] = '\0';
-    for (char* p = tmp + 1; *p; ++p) {
+    char* start = std::strchr(tmp, ':');
+    start = start ? (start + 1) : tmp;
+    if (*start == '/') ++start;
+    for (char* p = start; *p; ++p) {
         if (*p == '/') {
             *p = '\0';
             mkdir(tmp, 0777);
@@ -204,21 +207,109 @@ bool saveToFile(const SaveData& s, const char* path) {
     return written == 1;
 }
 
+namespace {
+struct SaveDataV1 {
+    uint32_t magic;
+    uint32_t version;
+    int32_t bits;
+    int32_t hpLvl;
+    int32_t spdLvl;
+    int32_t rateLvl;
+    int32_t bitLvl;
+    int32_t magLvl;
+    int32_t statsKills;
+    int32_t statsBits;
+    int32_t statsMaxSurvive;
+    int32_t statsBosses;
+    int32_t statsEvos;
+    uint32_t achMask;
+    uint32_t unlockedSkinsMask;
+    int32_t equippedSkin;
+    uint32_t unlockedHatsMask;
+    int32_t equippedHat;
+    uint8_t unlockedDash;
+    uint8_t unlockedSlow;
+    uint8_t unlockedEmp;
+    uint8_t preferredMode;
+    uint32_t seenAbilsMask;
+    uint32_t seenEnemiesMask;
+    uint32_t crc32;
+};
+
+static uint32_t computeV1Crc(const SaveDataV1& s) {
+    const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&s);
+    const size_t len = offsetof(SaveDataV1, crc32);
+    uint32_t crc = 0xFFFFFFFFu;
+    for (size_t i = 0; i < len; ++i) {
+        crc ^= bytes[i];
+        for (int b = 0; b < 8; ++b) {
+            if (crc & 1u) crc = (crc >> 1) ^ 0xEDB88320u;
+            else          crc >>= 1;
+        }
+    }
+    return ~crc;
+}
+} // namespace
+
 bool loadFromFile(SaveData& s, const char* path) {
     FILE* f = std::fopen(path, "rb");
     if (!f) {
         initDefaultSave(s);
         return false;
     }
-    SaveData tmp;
-    size_t readCount = std::fread(&tmp, sizeof(SaveData), 1, f);
+    uint8_t raw[sizeof(SaveData)];
+    std::memset(raw, 0, sizeof(raw));
+    size_t bytesRead = std::fread(raw, 1, sizeof(SaveData), f);
     std::fclose(f);
-    if (readCount != 1 || !validateSave(tmp)) {
-        initDefaultSave(s);
-        return false;
+
+    if (bytesRead == sizeof(SaveData)) {
+        SaveData tmp;
+        std::memcpy(&tmp, raw, sizeof(SaveData));
+        if (validateSave(tmp)) {
+            s = tmp;
+            return true;
+        }
+    } else if (bytesRead == sizeof(SaveDataV1)) {
+        SaveDataV1 v1;
+        std::memcpy(&v1, raw, sizeof(SaveDataV1));
+        if (v1.magic == SAVE_MAGIC && v1.version == 1u && v1.crc32 == computeV1Crc(v1) &&
+            v1.equippedSkin >= 0 && v1.equippedSkin < NUM_SKINS &&
+            v1.equippedHat >= 0 && v1.equippedHat < NUM_HATS &&
+            v1.preferredMode < NUM_MODES) {
+            initDefaultSave(s);
+            s.bits = v1.bits;
+            s.hpLvl = v1.hpLvl;
+            s.spdLvl = v1.spdLvl;
+            s.rateLvl = v1.rateLvl;
+            s.bitLvl = v1.bitLvl;
+            s.magLvl = v1.magLvl;
+            s.statsKills = v1.statsKills;
+            s.statsBits = v1.statsBits;
+            s.statsMaxSurvive = v1.statsMaxSurvive;
+            s.statsBosses = v1.statsBosses;
+            s.statsEvos = v1.statsEvos;
+            s.achMask = v1.achMask;
+            s.unlockedSkinsMask = v1.unlockedSkinsMask;
+            s.equippedSkin = v1.equippedSkin;
+            s.unlockedHatsMask = v1.unlockedHatsMask;
+            s.equippedHat = v1.equippedHat;
+            s.unlockedDash = v1.unlockedDash;
+            s.unlockedSlow = v1.unlockedSlow;
+            s.unlockedEmp = v1.unlockedEmp;
+            s.preferredMode = v1.preferredMode;
+            s.seenAbilsMask = v1.seenAbilsMask;
+            s.seenEnemiesMask = v1.seenEnemiesMask;
+            // Preserve Dreadnought unlock if player already defeated a boss on v1 save
+            if (v1.statsBosses > 0) {
+                s.enemyKills[ENEMY_DREADNOUGHT] = static_cast<uint32_t>(v1.statsBosses);
+            }
+            s.crc32 = computeSaveCrc(s);
+            return true;
+        }
     }
-    s = tmp;
-    return true;
+
+    initDefaultSave(s);
+    return false;
 }
 
 } // namespace ns
