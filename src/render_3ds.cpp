@@ -47,6 +47,110 @@ void Renderer3DS::drawRectBorder(float x, float y, float w, float h, float t, ui
     C2D_DrawRectSolid(x + w - t, y, 0.1f, t, h, border);
 }
 
+void Renderer3DS::drawFocusBox(float x, float y, float w, float h, uint32_t fill,
+                               uint32_t normalBorder, bool selected, int frameCounter) {
+    if (selected) {
+        bool pulse = ((frameCounter >> 4) & 1) == 0;
+        uint32_t hi = pulse ? rgba(0, 245, 255) : rgba(255, 210, 60);
+        // Subtle outer glow frame + crisp inner highlight border
+        drawRectBorder(x - 2.0f, y - 2.0f, w + 4.0f, h + 4.0f, 1.5f, rgba(0, 0, 0, 0), hi);
+        drawRectBorder(x, y, w, h, 2.0f, fill, hi);
+    } else {
+        drawRectBorder(x, y, w, h, 1.2f, fill, normalBorder);
+    }
+}
+
+void Renderer3DS::drawEnemyVisual(float ex, float ey, int type, float size, float angle,
+                                  float animAngle, bool hitFlash, bool shielded,
+                                  int bossOrbitals, int bossSubShields) {
+    if (type < 0 || type >= NUM_BESTIARY) type = 0;
+    ColorRGB baseCol = kBestiary[type].color;
+    uint32_t mainCol = hitFlash ? rgba(255, 255, 255) : rgb(baseCol);
+
+    if (shielded) {
+        // Segmented blue kinetic shield aura from Aegis Support
+        C2D_DrawCircleSolid(ex, ey, 0.17f, size + 5.0f, rgba(0, 210, 255, 55));
+        for (int k = 0; k < 6; ++k) {
+            float sa = animAngle * 1.4f + (kTwoPi / 6.0f) * k;
+            C2D_DrawCircleSolid(ex + std::cos(sa) * (size + 4.5f),
+                                ey + std::sin(sa) * (size + 4.5f),
+                                0.18f, 1.3f, rgba(120, 240, 255, 210));
+        }
+    }
+
+    if (type == ENEMY_VOID_CALLER) {
+        // Sleek dark chevron/triangle sniper pointing toward player
+        float ca = std::cos(angle), sa = std::sin(angle);
+        auto rx = [&](float lx, float ly) { return ex + lx * ca - ly * sa; };
+        auto ry = [&](float lx, float ly) { return ey + lx * sa + ly * ca; };
+        C2D_DrawCircleSolid(ex, ey, 0.18f, size + 3.0f, rgba(255, 34, 85, 45));
+        C2D_DrawTriangle(rx( size + 4.0f, 0.0f), ry( size + 4.0f, 0.0f), rgba(255, 34, 85),
+                         rx(-size, -size * 0.85f), ry(-size, -size * 0.85f), mainCol,
+                         rx(-size,  size * 0.85f), ry(-size,  size * 0.85f), mainCol, 0.21f);
+        C2D_DrawTriangle(rx( size, 0.0f), ry( size, 0.0f), rgba(30, 8, 22),
+                         rx(-size * 0.65f, -size * 0.55f), ry(-size * 0.65f, -size * 0.55f), rgba(30, 8, 22),
+                         rx(-size * 0.65f,  size * 0.55f), ry(-size * 0.65f,  size * 0.55f), rgba(30, 8, 22), 0.22f);
+        C2D_DrawCircleSolid(ex, ey, 0.23f, 2.0f, rgba(255, 190, 220));
+        return;
+    }
+
+    if (type == ENEMY_AEGIS) {
+        // Segmented blue shield ring + glowing yellow/amber support core
+        C2D_DrawCircleSolid(ex, ey, 0.18f, size + 5.0f, rgba(0, 180, 255, 50));
+        for (int k = 0; k < 8; ++k) {
+            float sa = animAngle + (kTwoPi / 8.0f) * k;
+            C2D_DrawCircleSolid(ex + std::cos(sa) * (size + 3.0f),
+                                ey + std::sin(sa) * (size + 3.0f),
+                                0.19f, 2.0f, rgba(0, 220, 255, 220));
+        }
+        C2D_DrawCircleSolid(ex, ey, 0.21f, size * 0.72f, hitFlash ? rgba(255,255,255) : rgba(255, 200, 40));
+        C2D_DrawCircleSolid(ex - 1.5f, ey - 1.5f, 0.22f, size * 0.34f, rgba(255, 250, 200));
+        return;
+    }
+
+    if (type == ENEMY_DREADNOUGHT) {
+        // Layered rotating Dreadnought boss: outer glow, spiked ring, dark crimson hull, tracking eye!
+        C2D_DrawCircleSolid(ex, ey, 0.18f, size + 9.0f, rgba(255, 20, 60, 55));
+        for (int sp = 0; sp < 8; ++sp) {
+            float sa = animAngle + (kTwoPi / 8.0f) * sp;
+            float ox = ex + std::cos(sa) * (size + 5.0f);
+            float oy = ey + std::sin(sa) * (size + 5.0f);
+            C2D_DrawCircleSolid(ox, oy, 0.19f, 3.2f, mainCol);
+        }
+        drawRectBorder(ex - size, ey - size, size * 2.0f, size * 2.0f, 2.5f, rgba(48, 8, 18), mainCol);
+        // Inner counter-rotating core diamond
+        float c2 = std::cos(-animAngle * 1.5f), s2 = std::sin(-animAngle * 1.5f);
+        float d = size * 0.68f;
+        C2D_DrawTriangle(ex + c2*d, ey + s2*d, rgba(255, 80, 110),
+                         ex - s2*d, ey + c2*d, rgba(160, 12, 36),
+                         ex - c2*d, ey - s2*d, rgba(255, 80, 110), 0.21f);
+        C2D_DrawTriangle(ex + c2*d, ey + s2*d, rgba(255, 80, 110),
+                         ex - c2*d, ey - s2*d, rgba(255, 80, 110),
+                         ex + s2*d, ey - c2*d, rgba(160, 12, 36), 0.21f);
+        // Glowing tracking eye facing player
+        float eyeX = ex + std::cos(angle) * (size * 0.28f);
+        float eyeY = ey + std::sin(angle) * (size * 0.28f);
+        C2D_DrawCircleSolid(eyeX, eyeY, 0.23f, 4.5f, rgba(255, 220, 80));
+        C2D_DrawCircleSolid(eyeX + std::cos(angle) * 1.5f, eyeY + std::sin(angle) * 1.5f, 0.24f, 2.0f, rgba(255, 255, 255));
+        // Boss orbitals & sub-shields
+        for (int bo = 0; bo < bossOrbitals; ++bo) {
+            float a = animAngle + (kTwoPi / bossOrbitals) * bo;
+            C2D_DrawCircleSolid(ex + std::cos(a) * 32.0f, ey + std::sin(a) * 32.0f, 0.24f, 4.0f, rgba(255, 80, 120));
+        }
+        for (int bs = 0; bs < bossSubShields; ++bs) {
+            float a = -animAngle * 1.7f + (kTwoPi / bossSubShields) * bs;
+            C2D_DrawCircleSolid(ex + std::cos(a) * 24.0f, ey + std::sin(a) * 24.0f, 0.24f, 2.8f, rgba(255, 190, 80));
+        }
+        return;
+    }
+
+    // Standard layered glowing neon sphere (outer halo + crisp rim + dark inner body + specular highlight)
+    C2D_DrawCircleSolid(ex, ey, 0.18f, size + 3.2f, hitFlash ? rgba(255,255,255,100) : rgb(baseCol, 65));
+    C2D_DrawCircleSolid(ex, ey, 0.20f, size, mainCol);
+    C2D_DrawCircleSolid(ex, ey, 0.21f, size * 0.72f, hitFlash ? rgba(255,255,255) : rgba(baseCol.r / 4, baseCol.g / 4, baseCol.b / 4, 240));
+    C2D_DrawCircleSolid(ex - size * 0.24f, ey - size * 0.24f, 0.22f, size * 0.34f, rgba(255, 255, 255, 210));
+}
+
 void Renderer3DS::drawShip(float sx, float sy, float angle, int skinIdx, int hatIdx, float scale) {
     if (skinIdx < 0 || skinIdx >= NUM_SKINS) skinIdx = 0;
     const SkinDef& sk = kSkins[skinIdx];
@@ -264,22 +368,21 @@ void Renderer3DS::renderTop(const GameSim& sim) {
         C2D_DrawCircleSolid(sim.drones[i].x + ox, sim.drones[i].y + oy, 0.27f, 3.8f, rgba(80, 255, 180));
     }
 
-    // Enemies
+    // Enemies (layered glowing neon designs matching Windows version!)
     for (int i = 0; i < sim.enemyCount; ++i) {
         const Enemy& e = sim.enemies[i];
-        uint32_t col = (e.hitFlash > 0.0f) ? rgba(255, 255, 255) : rgb(kBestiary[e.type].color);
-        if (e.shielded) {
-            C2D_DrawCircleSolid(e.x + ox, e.y + oy, 0.18f, e.size + 4.0f, rgba(0, 220, 255, 80));
-        }
-        if (e.isBoss) {
-            C2D_DrawCircleSolid(e.x + ox, e.y + oy, 0.2f, e.size + 4.0f, rgba(255, 20, 60, 80));
-            drawRectBorder(e.x + ox - e.size, e.y + oy - e.size, e.size * 2.0f, e.size * 2.0f, 2.0f, rgba(50, 8, 18), col);
-            for (int bo = 0; bo < e.bossOrbitals; ++bo) {
-                float a = e.bossOrbitAngle + (kTwoPi / e.bossOrbitals) * bo;
-                C2D_DrawCircleSolid(e.x + ox + std::cos(a) * 32.0f, e.y + oy + std::sin(a) * 32.0f, 0.24f, 4.0f, rgba(255, 80, 120));
-            }
-        } else {
-            C2D_DrawCircleSolid(e.x + ox, e.y + oy, 0.2f, e.size, col);
+        float angToP = std::atan2(sim.player.y - e.y, sim.player.x - e.x);
+        float anim = e.isBoss ? e.bossOrbitAngle : (static_cast<float>(sim.frames) * 0.05f + i * 0.7f);
+        drawEnemyVisual(e.x + ox, e.y + oy, e.type, e.size, angToP, anim,
+                        e.hitFlash > 0.0f, e.shielded, e.bossOrbitals, e.bossSubShields);
+        // Mini HP bar above Void Sniper and high-HP damaged foes
+        if (!e.isBoss && (e.type == ENEMY_VOID_CALLER || (e.hp < e.maxHp && e.maxHp >= 40.0f))) {
+            float bw = e.size * 2.2f;
+            float bx = e.x + ox - bw * 0.5f;
+            float by = e.y + oy - e.size - 6.0f;
+            float frac = std::max(0.0f, std::min(1.0f, e.hp / std::max(1.0f, e.maxHp)));
+            C2D_DrawRectSolid(bx, by, 0.25f, bw, 2.5f, rgba(30, 8, 18));
+            C2D_DrawRectSolid(bx, by, 0.26f, bw * frac, 2.5f, rgba(255, 80, 120));
         }
     }
 
@@ -366,29 +469,29 @@ void Renderer3DS::renderBottomTitle(const GameSim& sim) {
     std::snprintf(buf, sizeof(buf), "BITS: %" PRId32 "   BEST: %" PRId32 "s", sim.save.bits, sim.save.statsMaxSurvive);
     drawText(160.0f, 30.0f, 0.38f, rgba(255, 220, 80), buf, true);
 
-    // Arena mode switcher
-    drawRectBorder(24.0f, 48.0f, 272.0f, 26.0f, 1.5f, rgba(12, 22, 42), rgba(0, 245, 255));
+    // Arena mode switcher (cursor 0)
+    drawFocusBox(24.0f, 48.0f, 272.0f, 26.0f, rgba(12, 22, 42), rgba(0, 245, 255), sim.menuCursor == 0, sim.frames);
     std::snprintf(buf, sizeof(buf), "<  MODE: %s  >", kModeNames[sim.mode]);
     drawText(160.0f, 54.0f, 0.42f, rgba(255, 255, 255), buf, true);
 
-    // Play Button
-    drawRectBorder(24.0f, 82.0f, 272.0f, 38.0f, 2.0f, rgba(0, 80, 100), rgba(0, 245, 255));
+    // Play Button (cursor 1)
+    drawFocusBox(24.0f, 82.0f, 272.0f, 38.0f, rgba(0, 80, 100), rgba(0, 245, 255), sim.menuCursor == 1, sim.frames);
     drawText(160.0f, 92.0f, 0.58f, rgba(255, 255, 255), "INITIALIZE DRIVE  [A]", true);
 
-    // 2x2 Menu Grid
-    drawRectBorder(18.0f, 128.0f, 136.0f, 34.0f, 1.5f, rgba(18, 22, 40), rgba(180, 120, 255));
+    // 2x2 Menu Grid (cursors 2..5)
+    drawFocusBox(18.0f, 128.0f, 136.0f, 34.0f, rgba(18, 22, 40), rgba(180, 120, 255), sim.menuCursor == 2, sim.frames);
     drawText(86.0f, 139.0f, 0.42f, rgba(235, 220, 255), "WARDROBE", true);
-    drawRectBorder(166.0f, 128.0f, 136.0f, 34.0f, 1.5f, rgba(18, 22, 40), rgba(255, 215, 0));
+    drawFocusBox(166.0f, 128.0f, 136.0f, 34.0f, rgba(18, 22, 40), rgba(255, 215, 0), sim.menuCursor == 3, sim.frames);
     drawText(234.0f, 139.0f, 0.42f, rgba(255, 240, 180), "RECORDS", true);
-    drawRectBorder(18.0f, 168.0f, 136.0f, 34.0f, 1.5f, rgba(18, 22, 40), rgba(0, 220, 255));
+    drawFocusBox(18.0f, 168.0f, 136.0f, 34.0f, rgba(18, 22, 40), rgba(0, 220, 255), sim.menuCursor == 4, sim.frames);
     drawText(86.0f, 179.0f, 0.42f, rgba(190, 245, 255), "ARCHIVE", true);
-    drawRectBorder(166.0f, 168.0f, 136.0f, 34.0f, 1.5f, rgba(18, 22, 40), rgba(255, 60, 100));
+    drawFocusBox(166.0f, 168.0f, 136.0f, 34.0f, rgba(18, 22, 40), rgba(255, 60, 100), sim.menuCursor == 5, sim.frames);
     drawText(234.0f, 179.0f, 0.42f, rgba(255, 190, 205), "BESTIARY", true);
 
-    // Bottom utility strip
-    drawRectBorder(18.0f, 208.0f, 136.0f, 26.0f, 1.0f, rgba(10, 18, 30), rgba(0, 245, 255));
+    // Bottom utility strip (cursors 6..7)
+    drawFocusBox(18.0f, 208.0f, 136.0f, 26.0f, rgba(10, 18, 30), rgba(0, 245, 255), sim.menuCursor == 6, sim.frames);
     drawText(86.0f, 214.0f, 0.34f, rgba(200, 240, 255), sim.autoStack ? "AUTO-STACK: ON" : "AUTO-STACK: OFF", true);
-    drawRectBorder(166.0f, 208.0f, 136.0f, 26.0f, 1.0f, rgba(35, 10, 16), rgba(255, 50, 80));
+    drawFocusBox(166.0f, 208.0f, 136.0f, 26.0f, rgba(35, 10, 16), rgba(255, 50, 80), sim.menuCursor == 7, sim.frames);
     drawText(234.0f, 214.0f, 0.34f, rgba(255, 180, 190), "RESET SAVE", true);
 }
 
@@ -431,7 +534,7 @@ void Renderer3DS::renderBottomLevelUp(const GameSim& sim) {
         float y = 38.0f + i * 64.0f;
         uint32_t border = (curLvl == 9 && kUpgrades[id].hasEvo) ? rgb(getEvoColor(sim.save.equippedSkin))
                         : (sel ? rgba(0, 245, 255) : rgba(70, 100, 140));
-        drawRectBorder(14.0f, y, 292.0f, 56.0f, sel ? 2.5f : 1.5f, rgba(12, 22, 42), border);
+        drawFocusBox(14.0f, y, 292.0f, 56.0f, rgba(12, 22, 42), border, sel, sim.frames);
         char title[64];
         std::snprintf(title, sizeof(title), "%s  (LVL %d -> %d)", kUpgrades[id].shortName, curLvl, curLvl + 1);
         drawText(24.0f, y + 8.0f, 0.44f, border, title);
@@ -442,11 +545,11 @@ void Renderer3DS::renderBottomLevelUp(const GameSim& sim) {
 
 void Renderer3DS::renderBottomPaused(const GameSim& sim) {
     drawText(160.0f, 20.0f, 0.62f, rgba(0, 245, 255), "PAUSED", true);
-    drawRectBorder(36.0f, 60.0f, 248.0f, 42.0f, sim.pauseCursor == 0 ? 2.5f : 1.5f, rgba(10, 40, 58), rgba(0, 245, 255));
+    drawFocusBox(36.0f, 60.0f, 248.0f, 42.0f, rgba(10, 40, 58), rgba(0, 245, 255), sim.pauseCursor == 0, sim.frames);
     drawText(160.0f, 73.0f, 0.50f, rgba(255, 255, 255), "RESUME  [START]", true);
-    drawRectBorder(36.0f, 112.0f, 248.0f, 42.0f, sim.pauseCursor == 1 ? 2.5f : 1.5f, rgba(16, 24, 42), rgba(255, 215, 0));
+    drawFocusBox(36.0f, 112.0f, 248.0f, 42.0f, rgba(16, 24, 42), rgba(255, 215, 0), sim.pauseCursor == 1, sim.frames);
     drawText(160.0f, 125.0f, 0.44f, rgba(255, 235, 180), sim.autoStack ? "AUTO-STACK: ON" : "AUTO-STACK: OFF", true);
-    drawRectBorder(36.0f, 164.0f, 248.0f, 42.0f, sim.pauseCursor == 2 ? 2.5f : 1.5f, rgba(42, 12, 20), rgba(255, 34, 85));
+    drawFocusBox(36.0f, 164.0f, 248.0f, 42.0f, rgba(42, 12, 20), rgba(255, 34, 85), sim.pauseCursor == 2, sim.frames);
     drawText(160.0f, 177.0f, 0.46f, rgba(255, 200, 210), "END RUN / SHOP", true);
 }
 
@@ -456,26 +559,26 @@ void Renderer3DS::renderBottomGameOver(const GameSim& sim) {
     std::snprintf(buf, sizeof(buf), "BITS: %" PRId32 "   RUN: +%" PRId32 "   KILLS: %" PRId32, sim.save.bits, sim.runBits, sim.runKills);
     drawText(160.0f, 27.0f, 0.36f, rgba(255, 220, 80), buf, true);
 
-    auto btn = [&](float x, float y, float w, const char* lbl, int32_t cost, uint32_t col) {
-        drawRectBorder(x, y, w, 34.0f, 1.5f, rgba(14, 20, 36), col);
+    auto btn = [&](int id, float x, float y, float w, const char* lbl, int32_t cost, uint32_t col) {
+        drawFocusBox(x, y, w, 34.0f, rgba(14, 20, 36), col, sim.shopCursor == id, sim.frames);
         drawText(x + w * 0.5f, y + 4.0f, 0.32f, rgba(255, 255, 255), lbl, true);
         char cb[32];
         std::snprintf(cb, sizeof(cb), "%" PRId32 " B", cost);
         drawText(x + w * 0.5f, y + 18.0f, 0.30f, sim.save.bits >= cost ? rgba(0, 255, 160) : rgba(255, 80, 100), cb, true);
     };
-    btn(8.0f,   48.0f, 98.0f, "HULL+", getMetaCost(sim.save.hpLvl, 10),   rgba(0, 245, 255));
-    btn(111.0f, 48.0f, 98.0f, "SPD+",  getMetaCost(sim.save.spdLvl, 10),  rgba(0, 245, 255));
-    btn(214.0f, 48.0f, 98.0f, "RATE+", getMetaCost(sim.save.rateLvl, 10), rgba(0, 245, 255));
-    btn(8.0f,   88.0f, 148.0f, "BIT MULT+", getMetaCost(sim.save.bitLvl, 30), rgba(255, 190, 40));
-    btn(164.0f, 88.0f, 148.0f, "MAGNET+",   getMetaCost(sim.save.magLvl, 25), rgba(180, 80, 255));
+    btn(0, 8.0f,   48.0f, 98.0f, "HULL+", getMetaCost(sim.save.hpLvl, 10),   rgba(0, 245, 255));
+    btn(1, 111.0f, 48.0f, 98.0f, "SPD+",  getMetaCost(sim.save.spdLvl, 10),  rgba(0, 245, 255));
+    btn(2, 214.0f, 48.0f, 98.0f, "RATE+", getMetaCost(sim.save.rateLvl, 10), rgba(0, 245, 255));
+    btn(3, 8.0f,   88.0f, 148.0f, "BIT MULT+", getMetaCost(sim.save.bitLvl, 30), rgba(255, 190, 40));
+    btn(4, 164.0f, 88.0f, 148.0f, "MAGNET+",   getMetaCost(sim.save.magLvl, 25), rgba(180, 80, 255));
 
-    btn(8.0f,   130.0f, 98.0f, sim.save.unlockedDash ? "DASH OK" : "DASH", 1000, rgba(0, 245, 255));
-    btn(111.0f, 130.0f, 98.0f, sim.save.unlockedSlow ? "SLOW OK" : "SLOW", 250000, rgba(180, 80, 255));
-    btn(214.0f, 130.0f, 98.0f, sim.save.unlockedEmp  ? "NOVA OK" : "NOVA", 500000, rgba(255, 215, 0));
+    btn(5, 8.0f,   130.0f, 98.0f, sim.save.unlockedDash ? "DASH OK" : "DASH", 1000, rgba(0, 245, 255));
+    btn(6, 111.0f, 130.0f, 98.0f, sim.save.unlockedSlow ? "SLOW OK" : "SLOW", 250000, rgba(180, 80, 255));
+    btn(7, 214.0f, 130.0f, 98.0f, sim.save.unlockedEmp  ? "NOVA OK" : "NOVA", 500000, rgba(255, 215, 0));
 
-    drawRectBorder(8.0f, 178.0f, 148.0f, 44.0f, 2.0f, rgba(0, 80, 100), rgba(0, 245, 255));
+    drawFocusBox(8.0f, 178.0f, 148.0f, 44.0f, rgba(0, 80, 100), rgba(0, 245, 255), sim.shopCursor == 8, sim.frames);
     drawText(82.0f, 192.0f, 0.48f, rgba(255, 255, 255), "RETRY [START]", true);
-    drawRectBorder(164.0f, 178.0f, 148.0f, 44.0f, 1.5f, rgba(18, 22, 40), rgba(180, 200, 230));
+    drawFocusBox(164.0f, 178.0f, 148.0f, 44.0f, rgba(18, 22, 40), rgba(180, 200, 230), sim.shopCursor == 9, sim.frames);
     drawText(238.0f, 192.0f, 0.48f, rgba(220, 235, 255), "TITLE  [B]", true);
 }
 
@@ -495,7 +598,7 @@ void Renderer3DS::renderBottomWardrobe(const GameSim& sim) {
         bool owned = (sim.wardrobeTab == 0) ? ((sim.save.unlockedSkinsMask & (1u << idx)) != 0)
                                             : ((sim.save.unlockedHatsMask & (1u << idx)) != 0);
         bool eq = (sim.wardrobeTab == 0) ? (sim.save.equippedSkin == idx) : (sim.save.equippedHat == idx);
-        drawRectBorder(12.0f, y, 296.0f, 32.0f, eq ? 2.0f : 1.0f, rgba(12, 20, 36), eq ? rgba(0, 255, 160) : rgba(70, 95, 130));
+        drawFocusBox(12.0f, y, 296.0f, 32.0f, rgba(12, 20, 36), eq ? rgba(0, 255, 160) : rgba(70, 95, 130), sim.wardrobeCursor == idx, sim.frames);
         const char* name = (sim.wardrobeTab == 0) ? kSkins[idx].name : kHats[idx].name;
         int32_t cost = (sim.wardrobeTab == 0) ? kSkins[idx].cost : kHats[idx].cost;
         drawText(22.0f, y + 9.0f, 0.40f, rgba(255, 255, 255), name);
@@ -532,7 +635,12 @@ void Renderer3DS::renderBottomArchive(const GameSim& sim) {
     std::snprintf(hdr, sizeof(hdr), "[%d/%d] %s", sim.archiveCursor + 1, NUM_UPGRADES, u.fullName);
     drawRectBorder(14.0f, 44.0f, 292.0f, 150.0f, 1.5f, rgba(12, 22, 42), rgba(0, 245, 255));
     drawText(24.0f, 58.0f, 0.44f, rgba(0, 245, 255), hdr);
-    drawText(24.0f, 88.0f, 0.38f, rgba(235, 245, 255), u.desc);
+    int reqBoss = GameSim::getUpgradeUnlockBoss(sim.archiveCursor);
+    char unlockBuf[64];
+    if (reqBoss == 0) std::snprintf(unlockBuf, sizeof(unlockBuf), "STATUS: AVAILABLE FROM LVL 1");
+    else std::snprintf(unlockBuf, sizeof(unlockBuf), "UNLOCKS AFTER BOSS #%d", reqBoss);
+    drawText(24.0f, 78.0f, 0.33f, reqBoss == 0 ? rgba(0, 255, 160) : rgba(255, 190, 60), unlockBuf);
+    drawText(24.0f, 98.0f, 0.38f, rgba(235, 245, 255), u.desc);
     drawText(24.0f, 128.0f, 0.36f, rgba(255, 200, 60), u.hasEvo ? "LVL 10 EVOLUTION:" : "NO EVOLUTION");
     if (u.hasEvo) drawText(24.0f, 148.0f, 0.36f, rgba(255, 235, 180), u.evoDesc);
     drawText(160.0f, 212.0f, 0.32f, rgba(160, 200, 225), "D-PAD UP / DOWN TO BROWSE", true);
@@ -544,7 +652,7 @@ void Renderer3DS::renderBottomBestiary(const GameSim& sim) {
     drawText(12.0f, 10.0f, 0.46f, rgba(255, 60, 100), "THREAT DATABASE");
     const BestiaryDef& b = kBestiary[sim.bestiaryCursor];
     drawRectBorder(14.0f, 44.0f, 292.0f, 150.0f, 1.5f, rgba(22, 12, 26), rgb(b.color));
-    C2D_DrawCircleSolid(268.0f, 86.0f, 0.2f, 18.0f, rgb(b.color));
+    drawEnemyVisual(266.0f, 88.0f, sim.bestiaryCursor, 16.0f, -1.57f, static_cast<float>(sim.frames) * 0.04f, false, sim.bestiaryCursor == ENEMY_AEGIS, sim.bestiaryCursor == ENEMY_DREADNOUGHT ? 3 : 0, sim.bestiaryCursor == ENEMY_DREADNOUGHT ? 2 : 0);
     drawText(24.0f, 58.0f, 0.48f, rgb(b.color), b.name);
     char stats[64];
     std::snprintf(stats, sizeof(stats), "HP: %s   SPD: %s   AI: %s", b.hpLabel, b.spdLabel, b.behLabel);
@@ -571,6 +679,7 @@ void Renderer3DS::renderBottom(const GameSim& sim) {
 }
 
 void Renderer3DS::render(const GameSim& sim) {
+    if (!topTarget || !botTarget || !textBuf) return;
     // CRITICAL 3DS RULE: Clear dynamic text buffer every single frame!
     C2D_TextBufClear(textBuf);
     C3D_FrameBegin(C3D_FRAME_SYNCDRAW);

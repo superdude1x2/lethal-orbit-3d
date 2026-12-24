@@ -18,6 +18,11 @@ private:
     void drawText(float x, float y, float scale, uint32_t color, const char* str, bool centered = false);
     void drawRectBorder(float x, float y, float w, float h, float t, uint32_t fill, uint32_t border);
     void drawShip(float sx, float sy, float angle, int skinIdx, int hatIdx, float scale);
+    void drawEnemyVisual(float ex, float ey, int type, float size, float angle,
+                         float animAngle, bool hitFlash, bool shielded,
+                         int bossOrbitals = 0, int bossSubShields = 0);
+    void drawFocusBox(float x, float y, float w, float h, uint32_t fill,
+                      uint32_t normalBorder, bool selected, int frameCounter);
 
     void renderTop(const GameSim& sim);
     void renderBottom(const GameSim& sim);

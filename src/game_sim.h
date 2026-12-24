@@ -183,6 +183,7 @@ struct GameSim {
     int levelUpChoices[3] = {0, 1, 2};
     int wardrobeTab = 0;      // 0=Skins, 1=Hats
     int wardrobeScroll = 0;
+    int wardrobeCursor = 0;
     int archiveCursor = 0;
     int bestiaryCursor = 0;
     int achScroll = 0;
@@ -211,8 +212,12 @@ struct GameSim {
     int32_t nextXp = 5;
     int32_t runKills = 0;
     int32_t runBits = 0;
+    int32_t bossesSpawnedCount = 0;
     int32_t bossesDefeated = 0;
-    int32_t nextBossThreshold = 300;
+    int32_t nextBossThreshold = 60; // seconds! Boss 1 at 60s, Boss 2 at 120s, etc.
+    uint32_t unlockedUpgradesMask = 0;
+    int forceChoiceQueue[8] = {};
+    int forceChoiceCount = 0;
     float spawnTimer = 0.0f;
     float anchorTimer = 0.0f;
     float regenRate = 0.0f;
@@ -294,6 +299,8 @@ struct GameSim {
     // Helpers
     float randf();
     int randInt(int minVal, int maxVal);
+    static int getUpgradeUnlockBoss(int upgId);
+    bool isUpgradeUnlocked(int upgId) const;
     bool isBossPresent() const;
     int getPrimaryBossIndex() const;
     void spawnParticles(float x, float y, int count, ColorRGB c, float speed = 2.2f);

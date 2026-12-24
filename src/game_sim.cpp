@@ -145,6 +145,26 @@ void GameSim::buildArena() {
     camY = clampf(arenaH * 0.5f - TOP_H * 0.5f, 0.0f, std::max(0.0f, arenaH - TOP_H));
 }
 
+int GameSim::getUpgradeUnlockBoss(int upgId) {
+    switch (upgId) {
+        case UPG_SUB_SHIELD:     return 1;
+        case UPG_DRONE:          return 2;
+        case UPG_NEON_BEAM:      return 3;
+        case UPG_NANO_REGEN:     return 4;
+        case UPG_COMPACT_SHIELD: return 5;
+        case UPG_VOID_ANCHOR:    return 7;
+        case UPG_PHALANX:        return 9;
+        default:                 return 0; // Base 9 upgrades available from Level 1!
+    }
+}
+
+bool GameSim::isUpgradeUnlocked(int upgId) const {
+    if (upgId < 0 || upgId >= NUM_UPGRADES) return false;
+    int req = getUpgradeUnlockBoss(upgId);
+    if (req == 0) return true;
+    return (unlockedUpgradesMask & (1u << upgId)) != 0 || bossesDefeated >= req;
+}
+
 void GameSim::startRun() {
     buildArena();
     enemyCount = 0;
@@ -163,8 +183,14 @@ void GameSim::startRun() {
     runTimeSec = 0.0f;
     runKills = 0;
     runBits = 0;
+    bossesSpawnedCount = 0;
     bossesDefeated = 0;
-    nextBossThreshold = 300;
+    nextBossThreshold = 60; // Boss 1 at 60s!
+    unlockedUpgradesMask = 0;
+    for (int u = 0; u < NUM_UPGRADES; ++u) {
+        if (getUpgradeUnlockBoss(u) == 0) unlockedUpgradesMask |= (1u << u);
+    }
+    forceChoiceCount = 0;
     spawnTimer = 25.0f;
     anchorTimer = 0.0f;
     regenRate = 0.0f;
@@ -369,13 +395,16 @@ void GameSim::spawnEnemy(int forcedType) {
 }
 
 void GameSim::spawnBossWave() {
-    int tier = bossesDefeated + 1;
+    bossesSpawnedCount++;
+    int tier = bossesSpawnedCount;
+    nextBossThreshold = (bossesSpawnedCount + 1) * 60;
     int numBosses = (tier >= 5 && tier % 3 == 0) ? 2 : 1;
     for (int b = 0; b < numBosses; ++b) {
         if (enemyCount >= MAX_ENEMIES) return;
         float ang = randf() * kTwoPi;
-        float sx = clampf(player.x + std::cos(ang) * 150.0f, 32.0f, arenaW - 32.0f);
-        float sy = clampf(player.y + std::sin(ang) * 120.0f, 32.0f, arenaH - 32.0f);
+        // Spawn right near the edge of the visible 400x240 screen so it enters immediately!
+        float sx = clampf(camX + TOP_W * 0.5f + std::cos(ang) * 165.0f, 28.0f, arenaW - 28.0f);
+        float sy = clampf(camY + TOP_H * 0.5f + std::sin(ang) * 105.0f, 28.0f, arenaH - 28.0f);
 
         Enemy& e = enemies[enemyCount++];
         std::memset(&e, 0, sizeof(Enemy));
@@ -432,7 +461,13 @@ void GameSim::killEnemy(int idx) {
         bitsVal = bitBonus * (80 + e.bossTier * 60);
         bossesDefeated++;
         save.statsBosses++;
-        nextBossThreshold = runKills + 300 + bossesDefeated * 120;
+        nextBossThreshold = std::max<int32_t>(static_cast<int32_t>(runTimeSec) + 35, (bossesSpawnedCount + 1) * 60);
+        for (int u = 0; u < NUM_UPGRADES; ++u) {
+            if (getUpgradeUnlockBoss(u) == bossesDefeated) {
+                unlockedUpgradesMask |= (1u << u);
+                if (forceChoiceCount < 8) forceChoiceQueue[forceChoiceCount++] = u;
+            }
+        }
         addShockwave(e.x, e.y, 110.0f, {255, 170, 0});
         addFloatingText(e.x, e.y, "BOSS DOWN!", {255, 220, 60});
         shake = 12.0f;
@@ -546,17 +581,35 @@ void GameSim::triggerLevelUp() {
     nextXp = getRequiredXpForLevel(level);
     sfxEvents |= SFX_LEVELUP;
 
-    // Pick 3 distinct upgrades
+    // Build unlocked pool (9 base upgrades + any boss-unlocked upgrades!)
+    int pool[NUM_UPGRADES];
+    int poolCount = 0;
+    for (int u = 0; u < NUM_UPGRADES; ++u) {
+        if (isUpgradeUnlocked(u)) pool[poolCount++] = u;
+    }
+    if (poolCount == 0) { pool[0] = UPG_REPAIR; poolCount = 1; }
+
     bool used[NUM_UPGRADES] = {};
-    for (int i = 0; i < 3; ++i) {
-        int pick = randInt(0, NUM_UPGRADES - 1);
+    int filled = 0;
+    // Force-offer newly unlocked boss upgrades first!
+    while (filled < 3 && forceChoiceCount > 0) {
+        int fUpg = forceChoiceQueue[0];
+        for (int k = 1; k < forceChoiceCount; ++k) forceChoiceQueue[k - 1] = forceChoiceQueue[k];
+        forceChoiceCount--;
+        if (!used[fUpg]) {
+            used[fUpg] = true;
+            levelUpChoices[filled++] = fUpg;
+        }
+    }
+    for (; filled < 3; ++filled) {
+        int pick = pool[randInt(0, poolCount - 1)];
         int tries = 0;
         while (used[pick] && tries < 32) {
-            pick = (pick + 1) % NUM_UPGRADES;
+            pick = pool[(randInt(0, poolCount - 1)) % poolCount];
             tries++;
         }
         used[pick] = true;
-        levelUpChoices[i] = pick;
+        levelUpChoices[filled] = pick;
     }
 
     if (autoStack) {
@@ -741,62 +794,84 @@ void GameSim::update(const InputState& in) {
 
 void GameSim::updateTitle(const InputState& in) {
     player.orbitAngle += 0.04f;
-    if (in.pressedUp)   menuCursor = (menuCursor + 5) % 6;
-    if (in.pressedDown) menuCursor = (menuCursor + 1) % 6;
-    if (in.pressedLeft)  setMode(static_cast<ArenaMode>((mode + NUM_MODES - 1) % NUM_MODES));
-    if (in.pressedRight) setMode(static_cast<ArenaMode>((mode + 1) % NUM_MODES));
+    // Title cursor layout: 0=Mode, 1=Play, 2=Wardrobe, 3=Records, 4=Archive, 5=Bestiary, 6=AutoStack, 7=Reset
+    if (menuCursor < 0 || menuCursor > 7) menuCursor = 1;
+    if (in.pressedUp) {
+        if (menuCursor == 1) menuCursor = 0;
+        else if (menuCursor == 2 || menuCursor == 3) menuCursor = 1;
+        else if (menuCursor == 4 || menuCursor == 5) menuCursor -= 2;
+        else if (menuCursor == 6 || menuCursor == 7) menuCursor -= 2;
+        else menuCursor = 6;
+    }
+    if (in.pressedDown) {
+        if (menuCursor == 0) menuCursor = 1;
+        else if (menuCursor == 1) menuCursor = 2;
+        else if (menuCursor == 2 || menuCursor == 3) menuCursor += 2;
+        else if (menuCursor == 4 || menuCursor == 5) menuCursor += 2;
+        else menuCursor = 0;
+    }
+    if (in.pressedLeft) {
+        if (menuCursor == 0) { setMode(static_cast<ArenaMode>((mode + NUM_MODES - 1) % NUM_MODES)); sfxEvents |= SFX_UI_OK; }
+        else if (menuCursor == 3 || menuCursor == 5 || menuCursor == 7) menuCursor--;
+        else if (menuCursor == 1) { setMode(static_cast<ArenaMode>((mode + NUM_MODES - 1) % NUM_MODES)); sfxEvents |= SFX_UI_OK; }
+    }
+    if (in.pressedRight) {
+        if (menuCursor == 0) { setMode(static_cast<ArenaMode>((mode + 1) % NUM_MODES)); sfxEvents |= SFX_UI_OK; }
+        else if (menuCursor == 2 || menuCursor == 4 || menuCursor == 6) menuCursor++;
+        else if (menuCursor == 1) { setMode(static_cast<ArenaMode>((mode + 1) % NUM_MODES)); sfxEvents |= SFX_UI_OK; }
+    }
 
     if (in.touchJustDown) {
         int tx = in.touchX, ty = in.touchY;
-        // Mode pill row: y 48..74
         if (ty >= 48 && ty <= 74) {
+            menuCursor = 0;
             if (tx < 60) setMode(static_cast<ArenaMode>((mode + NUM_MODES - 1) % NUM_MODES));
-            else if (tx > 260) setMode(static_cast<ArenaMode>((mode + 1) % NUM_MODES));
             else setMode(static_cast<ArenaMode>((mode + 1) % NUM_MODES));
             sfxEvents |= SFX_UI_OK;
             return;
         }
-        // Play button: y 82..120
         if (tx >= 24 && tx <= 296 && ty >= 82 && ty <= 120) {
+            menuCursor = 1;
             startRun();
             return;
         }
-        // 2x2 grid: Wardrobe / Achievements / Archive / Bestiary
         if (ty >= 128 && ty <= 162) {
-            if (tx < 160) { state = STATE_WARDROBE; wardrobeTab = 0; wardrobeScroll = 0; }
-            else          { state = STATE_ACHIEVEMENTS; achScroll = 0; }
+            if (tx < 160) { menuCursor = 2; state = STATE_WARDROBE; wardrobeTab = 0; wardrobeScroll = 0; wardrobeCursor = 0; }
+            else          { menuCursor = 3; state = STATE_ACHIEVEMENTS; achScroll = 0; }
             sfxEvents |= SFX_UI_OK;
             return;
         }
         if (ty >= 168 && ty <= 202) {
-            if (tx < 160) { state = STATE_ARCHIVE; archiveCursor = 0; }
-            else          { state = STATE_BESTIARY; bestiaryCursor = 0; }
+            if (tx < 160) { menuCursor = 4; state = STATE_ARCHIVE; archiveCursor = 0; }
+            else          { menuCursor = 5; state = STATE_BESTIARY; bestiaryCursor = 0; }
             sfxEvents |= SFX_UI_OK;
             return;
         }
-        // Toggle auto-stack bottom strip
         if (ty >= 208 && ty <= 236) {
-            if (tx < 160) { autoStack = !autoStack; sfxEvents |= SFX_UI_OK; }
-            else          { resetSave(); }
+            if (tx < 160) { menuCursor = 6; autoStack = !autoStack; sfxEvents |= SFX_UI_OK; }
+            else          { menuCursor = 7; resetSave(); }
             return;
         }
     }
 
-    if (in.pressedA || in.pressedStart) {
+    if (in.pressedStart) { startRun(); return; }
+    if (in.pressedA) {
         switch (menuCursor) {
-            case 0: startRun(); break;
-            case 1: state = STATE_WARDROBE; wardrobeTab = 0; wardrobeScroll = 0; sfxEvents |= SFX_UI_OK; break;
-            case 2: state = STATE_ACHIEVEMENTS; achScroll = 0; sfxEvents |= SFX_UI_OK; break;
-            case 3: state = STATE_ARCHIVE; archiveCursor = 0; sfxEvents |= SFX_UI_OK; break;
-            case 4: state = STATE_BESTIARY; bestiaryCursor = 0; sfxEvents |= SFX_UI_OK; break;
-            case 5: autoStack = !autoStack; sfxEvents |= SFX_UI_OK; break;
+            case 0: setMode(static_cast<ArenaMode>((mode + 1) % NUM_MODES)); sfxEvents |= SFX_UI_OK; break;
+            case 1: startRun(); break;
+            case 2: state = STATE_WARDROBE; wardrobeTab = 0; wardrobeScroll = 0; wardrobeCursor = 0; sfxEvents |= SFX_UI_OK; break;
+            case 3: state = STATE_ACHIEVEMENTS; achScroll = 0; sfxEvents |= SFX_UI_OK; break;
+            case 4: state = STATE_ARCHIVE; archiveCursor = 0; sfxEvents |= SFX_UI_OK; break;
+            case 5: state = STATE_BESTIARY; bestiaryCursor = 0; sfxEvents |= SFX_UI_OK; break;
+            case 6: autoStack = !autoStack; sfxEvents |= SFX_UI_OK; break;
+            case 7: resetSave(); break;
         }
     }
 }
 
 void GameSim::updateLevelUp(const InputState& in) {
-    if (in.pressedUp)   levelUpCursor = (levelUpCursor + 2) % 3;
-    if (in.pressedDown) levelUpCursor = (levelUpCursor + 1) % 3;
+    if (in.pressedUp || in.pressedLeft)    levelUpCursor = (levelUpCursor + 2) % 3;
+    if (in.pressedDown || in.pressedRight) levelUpCursor = (levelUpCursor + 1) % 3;
     if (in.touchJustDown) {
         for (int i = 0; i < 3; ++i) {
             int y0 = 38 + i * 64;
@@ -836,8 +911,26 @@ void GameSim::updatePaused(const InputState& in) {
 }
 
 void GameSim::updateGameOver(const InputState& in) {
-    if (in.pressedUp)   shopCursor = (shopCursor + 7) % 8;
-    if (in.pressedDown) shopCursor = (shopCursor + 1) % 8;
+    // 0:HULL 1:SPD 2:RATE | 3:BITS 4:MAG | 5:DASH 6:SLOW 7:NOVA | 8:RETRY 9:TITLE
+    if (shopCursor < 0 || shopCursor > 9) shopCursor = 8;
+    if (in.pressedUp) {
+        if (shopCursor >= 8) shopCursor = (shopCursor == 8) ? 5 : 7;
+        else if (shopCursor >= 5) shopCursor = (shopCursor == 5) ? 3 : 4;
+        else if (shopCursor >= 3) shopCursor = (shopCursor == 3) ? 0 : 2;
+        else shopCursor = 8;
+    }
+    if (in.pressedDown) {
+        if (shopCursor <= 2) shopCursor = (shopCursor == 0) ? 3 : 4;
+        else if (shopCursor <= 4) shopCursor = (shopCursor == 3) ? 5 : 7;
+        else if (shopCursor <= 7) shopCursor = (shopCursor == 5) ? 8 : 9;
+        else shopCursor = 0;
+    }
+    if (in.pressedLeft) {
+        if (shopCursor == 1 || shopCursor == 2 || shopCursor == 4 || shopCursor == 6 || shopCursor == 7 || shopCursor == 9) shopCursor--;
+    }
+    if (in.pressedRight) {
+        if (shopCursor == 0 || shopCursor == 1 || shopCursor == 3 || shopCursor == 5 || shopCursor == 6 || shopCursor == 8) shopCursor++;
+    }
     if (in.pressedB) {
         state = STATE_TITLE;
         sfxEvents |= SFX_UI_OK;
@@ -845,51 +938,54 @@ void GameSim::updateGameOver(const InputState& in) {
     }
     if (in.touchJustDown) {
         int tx = in.touchX, ty = in.touchY;
-        // 5 meta buttons: y 48..120
         if (ty >= 48 && ty <= 82) {
-            if (tx < 108) buyMetaUpgrade(0);
-            else if (tx < 212) buyMetaUpgrade(1);
-            else buyMetaUpgrade(2);
+            shopCursor = (tx < 108) ? 0 : ((tx < 212) ? 1 : 2);
+            buyMetaUpgrade(shopCursor);
             return;
         }
         if (ty >= 88 && ty <= 122) {
-            if (tx < 160) buyMetaUpgrade(3);
-            else buyMetaUpgrade(4);
+            shopCursor = (tx < 160) ? 3 : 4;
+            buyMetaUpgrade(shopCursor);
             return;
         }
-        // 3 active ability unlocks: y 130..164
         if (ty >= 130 && ty <= 164) {
-            if (tx < 108) buyAbility(0);
-            else if (tx < 212) buyAbility(1);
-            else buyAbility(2);
+            shopCursor = (tx < 108) ? 5 : ((tx < 212) ? 6 : 7);
+            buyAbility(shopCursor - 5);
             return;
         }
-        // Retry / Title: y 178..224
         if (ty >= 178 && ty <= 224) {
-            if (tx < 160) startRun();
-            else { state = STATE_TITLE; sfxEvents |= SFX_UI_OK; }
+            if (tx < 160) { shopCursor = 8; startRun(); }
+            else { shopCursor = 9; state = STATE_TITLE; sfxEvents |= SFX_UI_OK; }
             return;
         }
     }
     if (in.pressedA) {
         if (shopCursor < 5) buyMetaUpgrade(shopCursor);
-        else buyAbility(shopCursor - 5);
+        else if (shopCursor < 8) buyAbility(shopCursor - 5);
+        else if (shopCursor == 8) startRun();
+        else { state = STATE_TITLE; sfxEvents |= SFX_UI_OK; }
     }
     if (in.pressedStart) startRun();
 }
 
 void GameSim::updateWardrobe(const InputState& in) {
     if (in.pressedB) { state = STATE_TITLE; sfxEvents |= SFX_UI_OK; return; }
-    if (in.pressedL || in.pressedLeft)  { wardrobeTab = 0; wardrobeScroll = 0; sfxEvents |= SFX_UI_OK; }
-    if (in.pressedR || in.pressedRight) { wardrobeTab = 1; wardrobeScroll = 0; sfxEvents |= SFX_UI_OK; }
+    if (in.pressedL || in.pressedLeft)  { wardrobeTab = 0; wardrobeScroll = 0; wardrobeCursor = 0; sfxEvents |= SFX_UI_OK; }
+    if (in.pressedR || in.pressedRight) { wardrobeTab = 1; wardrobeScroll = 0; wardrobeCursor = 0; sfxEvents |= SFX_UI_OK; }
     int count = (wardrobeTab == 0) ? NUM_SKINS : NUM_HATS;
-    if (in.pressedUp && wardrobeScroll > 0) wardrobeScroll--;
-    if (in.pressedDown && wardrobeScroll < count - 5) wardrobeScroll++;
+    if (in.pressedUp && wardrobeCursor > 0) {
+        wardrobeCursor--;
+        if (wardrobeCursor < wardrobeScroll) wardrobeScroll = wardrobeCursor;
+    }
+    if (in.pressedDown && wardrobeCursor < count - 1) {
+        wardrobeCursor++;
+        if (wardrobeCursor >= wardrobeScroll + 5) wardrobeScroll = wardrobeCursor - 4;
+    }
     if (in.touchJustDown) {
         int tx = in.touchX, ty = in.touchY;
         if (ty < 36) {
-            if (tx < 105) { wardrobeTab = 0; wardrobeScroll = 0; }
-            else if (tx < 215) { wardrobeTab = 1; wardrobeScroll = 0; }
+            if (tx < 105) { wardrobeTab = 0; wardrobeScroll = 0; wardrobeCursor = 0; }
+            else if (tx < 215) { wardrobeTab = 1; wardrobeScroll = 0; wardrobeCursor = 0; }
             else { state = STATE_TITLE; }
             sfxEvents |= SFX_UI_OK;
             return;
@@ -899,6 +995,7 @@ void GameSim::updateWardrobe(const InputState& in) {
             if (ty >= y0 && ty <= y0 + 32) {
                 int idx = wardrobeScroll + i;
                 if (idx < count) {
+                    wardrobeCursor = idx;
                     if (wardrobeTab == 0) selectOrBuySkin(idx);
                     else selectOrBuyHat(idx);
                 }
@@ -907,8 +1004,8 @@ void GameSim::updateWardrobe(const InputState& in) {
         }
     }
     if (in.pressedA) {
-        if (wardrobeTab == 0) selectOrBuySkin(wardrobeScroll);
-        else selectOrBuyHat(wardrobeScroll);
+        if (wardrobeTab == 0) selectOrBuySkin(wardrobeCursor);
+        else selectOrBuyHat(wardrobeCursor);
     }
 }
 
@@ -1178,7 +1275,7 @@ void GameSim::stepSimulation(const InputState& in) {
     }
 
     // Enemy spawning
-    if (!isBossPresent() && runKills >= nextBossThreshold) {
+    if (!isBossPresent() && static_cast<int32_t>(runTimeSec) >= nextBossThreshold) {
         spawnBossWave();
     } else {
         spawnTimer -= timeMul;

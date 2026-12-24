@@ -1,26 +1,42 @@
 #include <3ds.h>
 #include <citro2d.h>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
+#include <sys/stat.h>
 
 #include "audio_3ds.h"
 #include "game_data.h"
 #include "game_sim.h"
 #include "render_3ds.h"
 
+static constexpr const char* kSaveDir  = "sdmc:/3ds/neon_survivor";
 static constexpr const char* kSavePath = "sdmc:/3ds/neon_survivor/save.dat";
+static constexpr const char* kLogPath  = "sdmc:/3ds/neon_survivor/boot.log";
 static constexpr int kStickDeadzone = 15;
 static constexpr float kStickMax = 154.0f;
+
+// Keep GameSim (~40 KB) in .bss instead of on main()'s 32 KB 3DS stack!
+static ns::GameSim g_sim;
+static ns::SaveData g_save;
+
+static void bootLog(const char* msg) {
+    FILE* f = std::fopen(kLogPath, "a");
+    if (!f) return;
+    std::fprintf(f, "%s\n", msg);
+    std::fflush(f);
+    std::fclose(f);
+}
 
 static void readInput(ns::InputState& in, bool prevTouchDown) {
     hidScanInput();
     u32 kDown = hidKeysDown();
     u32 kHeld = hidKeysHeld();
 
-    circlePosition cpad;
+    circlePosition cpad{};
     hidCircleRead(&cpad);
     float mx = (std::abs(cpad.dx) < kStickDeadzone) ? 0.0f : (static_cast<float>(cpad.dx) / kStickMax);
-    float my = (std::abs(cpad.dy) < kStickDeadzone) ? 0.0f : (-static_cast<float>(cpad.dy) / kStickMax); // Y inverted on 3DS!
+    float my = (std::abs(cpad.dy) < kStickDeadzone) ? 0.0f : (-static_cast<float>(cpad.dy) / kStickMax);
 
     if (kHeld & KEY_DLEFT)  mx -= 1.0f;
     if (kHeld & KEY_DRIGHT) mx += 1.0f;
@@ -33,7 +49,7 @@ static void readInput(ns::InputState& in, bool prevTouchDown) {
     in.moveY = my;
 
     // Right Stick (New Nintendo 3DS C-Stick)
-    circlePosition cstick;
+    circlePosition cstick{};
     hidCstickRead(&cstick);
     float ax = (std::abs(cstick.dx) < kStickDeadzone) ? 0.0f : (static_cast<float>(cstick.dx) / kStickMax);
     float ay = (std::abs(cstick.dy) < kStickDeadzone) ? 0.0f : (-static_cast<float>(cstick.dy) / kStickMax);
@@ -62,7 +78,7 @@ static void readInput(ns::InputState& in, bool prevTouchDown) {
     in.pressedLeft   = (kDown & KEY_DLEFT) != 0;
     in.pressedRight  = (kDown & KEY_DRIGHT) != 0;
 
-    touchPosition touch;
+    touchPosition touch{};
     hidTouchRead(&touch);
     in.touchDown = (kHeld & KEY_TOUCH) != 0;
     in.touchJustDown = in.touchDown && !prevTouchDown;
@@ -71,57 +87,99 @@ static void readInput(ns::InputState& in, bool prevTouchDown) {
 }
 
 int main() {
-    // Enable New 3DS 804MHz CPU & L2 cache for rock-solid 60 FPS
+    mkdir("sdmc:/3ds", 0777);
+    mkdir(kSaveDir, 0777);
+    // Start fresh boot log every launch
+    FILE* lf = std::fopen(kLogPath, "w");
+    if (lf) { std::fprintf(lf, "=== Neon Survivor Boot ===\n"); std::fflush(lf); std::fclose(lf); }
+
+    bootLog("1_gfxInitDefault");
+    gfxInitDefault();
+
+    bootLog("2_osSetSpeedupEnable");
     osSetSpeedupEnable(true);
 
-    gfxInitDefault();
-    romfsInit();
-    C3D_Init(C3D_DEFAULT_CMDBUF_SIZE);
-    C2D_Init(C2D_DEFAULT_MAX_OBJECTS);
+    bootLog("3_C3D_Init");
+    if (!C3D_Init(C3D_DEFAULT_CMDBUF_SIZE)) {
+        bootLog("FAIL: C3D_Init");
+        gfxExit();
+        return 1;
+    }
+
+    bootLog("4_C2D_Init");
+    if (!C2D_Init(C2D_DEFAULT_MAX_OBJECTS)) {
+        bootLog("FAIL: C2D_Init");
+        C3D_Fini();
+        gfxExit();
+        return 1;
+    }
     C2D_Prepare();
 
+    bootLog("5_audio_init");
     ns::Audio3DS audio;
-    audio.init(); // Gracefully no-ops if DSP firmware dump absent
+    bool audioOk = audio.init(); // Gracefully no-ops if dspfirm.cdc absent
+    bootLog(audioOk ? "5_audio_ok" : "5_audio_skipped");
 
+    bootLog("6_renderer_init");
     ns::Renderer3DS renderer;
-    renderer.init();
+    if (!renderer.init()) {
+        bootLog("FAIL: renderer.init");
+        audio.shutdown();
+        C2D_Fini();
+        C3D_Fini();
+        gfxExit();
+        return 1;
+    }
 
-    ns::SaveData save;
-    ns::loadFromFile(save, kSavePath);
+    bootLog("7_load_save");
+    ns::loadFromFile(g_save, kSavePath);
 
-    static ns::GameSim sim;
-    sim.init(save);
+    bootLog("8_sim_init");
+    g_sim.init(g_save);
 
+    bootLog("9_entering_loop");
     bool prevTouch = false;
     int saveCooldown = 0;
+    bool loggedFirstFrame = false;
 
     while (aptMainLoop()) {
         ns::InputState in;
         readInput(in, prevTouch);
         prevTouch = in.touchDown;
 
-        sim.update(in);
-        audio.playEvents(sim.sfxEvents);
-        renderer.render(sim);
+        g_sim.update(in);
+        audio.playEvents(g_sim.sfxEvents);
+        {
+            ns::MusicTrack track = (g_sim.state == ns::STATE_PLAYING || g_sim.state == ns::STATE_LEVELUP || g_sim.state == ns::STATE_PAUSED)
+                                 ? ns::MusicTrack::LEVEL : ns::MusicTrack::MENU;
+            bool muted = (g_sim.state == ns::STATE_PAUSED);
+            bool slowed = (g_sim.slowActive > 0) || (g_sim.state == ns::STATE_LEVELUP);
+            audio.updateMusic(track, muted, slowed, g_sim.fastForward);
+        }
+        renderer.render(g_sim);
+
+        if (!loggedFirstFrame) {
+            bootLog("10_first_frame_ok");
+            loggedFirstFrame = true;
+        }
 
         // Throttled SD card save (never stalls frame loop every tick)
         if (saveCooldown > 0) saveCooldown--;
-        if (sim.saveDirty && (saveCooldown == 0 || sim.state == ns::STATE_GAMEOVER || sim.state == ns::STATE_TITLE)) {
-            ns::saveToFile(sim.save, kSavePath);
-            sim.saveDirty = false;
+        if (g_sim.saveDirty && (saveCooldown == 0 || g_sim.state == ns::STATE_GAMEOVER || g_sim.state == ns::STATE_TITLE)) {
+            ns::saveToFile(g_sim.save, kSavePath);
+            g_sim.saveDirty = false;
             saveCooldown = 180;
         }
     }
 
-    if (sim.saveDirty) {
-        ns::saveToFile(sim.save, kSavePath);
+    if (g_sim.saveDirty) {
+        ns::saveToFile(g_sim.save, kSavePath);
     }
 
     renderer.shutdown();
     audio.shutdown();
     C2D_Fini();
     C3D_Fini();
-    romfsExit();
     gfxExit();
     return 0;
 }
