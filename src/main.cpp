@@ -89,7 +89,7 @@ int main() {
     ns::SaveData save;
     ns::loadFromFile(save, kSavePath);
 
-    ns::GameSim sim;
+    static ns::GameSim sim;
     sim.init(save);
 
     bool prevTouch = false;
