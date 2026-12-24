@@ -1,4 +1,6 @@
 #include "render_3ds.h"
+#include <algorithm>
+#include <cinttypes>
 #include <cmath>
 #include <cstdio>
 
@@ -333,7 +335,7 @@ void Renderer3DS::renderTop(const GameSim& sim) {
     char buf[64];
     std::snprintf(buf, sizeof(buf), "LVL %d", sim.level);
     drawText(106.0f, 2.0f, 0.38f, rgba(0, 245, 255), buf);
-    std::snprintf(buf, sizeof(buf), "K:%d  BITS:%d", sim.runKills, sim.runBits);
+    std::snprintf(buf, sizeof(buf), "K:%" PRId32 "  BITS:%" PRId32, sim.runKills, sim.runBits);
     drawText(176.0f, 2.0f, 0.38f, rgba(255, 220, 80), buf);
     int secs = static_cast<int>(sim.runTimeSec);
     std::snprintf(buf, sizeof(buf), "%02d:%02d%s", secs / 60, secs % 60, sim.fastForward ? " 4X" : "");
@@ -361,7 +363,7 @@ void Renderer3DS::renderTop(const GameSim& sim) {
 void Renderer3DS::renderBottomTitle(const GameSim& sim) {
     drawText(160.0f, 10.0f, 0.56f, rgba(0, 245, 255), "COMMAND CONSOLE", true);
     char buf[64];
-    std::snprintf(buf, sizeof(buf), "BITS: %d   BEST: %ds", sim.save.bits, sim.save.statsMaxSurvive);
+    std::snprintf(buf, sizeof(buf), "BITS: %" PRId32 "   BEST: %" PRId32 "s", sim.save.bits, sim.save.statsMaxSurvive);
     drawText(160.0f, 30.0f, 0.38f, rgba(255, 220, 80), buf, true);
 
     // Arena mode switcher
@@ -395,7 +397,7 @@ void Renderer3DS::renderBottomHud(const GameSim& sim) {
     drawText(160.0f, 8.0f, 0.50f, rgba(0, 245, 255), "TACTICAL READOUT", true);
     std::snprintf(buf, sizeof(buf), "HP: %.0f / %.0f   LVL: %d", sim.hp, sim.maxHp, sim.level);
     drawText(14.0f, 32.0f, 0.40f, rgba(230, 245, 255), buf);
-    std::snprintf(buf, sizeof(buf), "KILLS: %d   BOSSES: %d", sim.runKills, sim.bossesDefeated);
+    std::snprintf(buf, sizeof(buf), "KILLS: %" PRId32 "   BOSSES: %" PRId32, sim.runKills, sim.bossesDefeated);
     drawText(14.0f, 50.0f, 0.40f, rgba(255, 220, 80), buf);
     std::snprintf(buf, sizeof(buf), "MODE: %s   %s", kModeNames[sim.mode], sim.autoStack ? "[AUTO]" : "");
     drawText(14.0f, 68.0f, 0.36f, rgba(140, 220, 255), buf);
@@ -451,14 +453,14 @@ void Renderer3DS::renderBottomPaused(const GameSim& sim) {
 void Renderer3DS::renderBottomGameOver(const GameSim& sim) {
     drawText(160.0f, 6.0f, 0.56f, rgba(255, 34, 85), "HULL BREACHED", true);
     char buf[64];
-    std::snprintf(buf, sizeof(buf), "BITS: %d   RUN: +%d   KILLS: %d", sim.save.bits, sim.runBits, sim.runKills);
+    std::snprintf(buf, sizeof(buf), "BITS: %" PRId32 "   RUN: +%" PRId32 "   KILLS: %" PRId32, sim.save.bits, sim.runBits, sim.runKills);
     drawText(160.0f, 27.0f, 0.36f, rgba(255, 220, 80), buf, true);
 
     auto btn = [&](float x, float y, float w, const char* lbl, int32_t cost, uint32_t col) {
         drawRectBorder(x, y, w, 34.0f, 1.5f, rgba(14, 20, 36), col);
         drawText(x + w * 0.5f, y + 4.0f, 0.32f, rgba(255, 255, 255), lbl, true);
         char cb[32];
-        std::snprintf(cb, sizeof(cb), "%d B", cost);
+        std::snprintf(cb, sizeof(cb), "%" PRId32 " B", cost);
         drawText(x + w * 0.5f, y + 18.0f, 0.30f, sim.save.bits >= cost ? rgba(0, 255, 160) : rgba(255, 80, 100), cb, true);
     };
     btn(8.0f,   48.0f, 98.0f, "HULL+", getMetaCost(sim.save.hpLvl, 10),   rgba(0, 245, 255));
@@ -500,7 +502,7 @@ void Renderer3DS::renderBottomWardrobe(const GameSim& sim) {
         char status[32];
         if (eq) std::snprintf(status, sizeof(status), "EQUIPPED");
         else if (owned) std::snprintf(status, sizeof(status), "EQUIP");
-        else std::snprintf(status, sizeof(status), "%d B", cost);
+        else std::snprintf(status, sizeof(status), "%" PRId32 " B", cost);
         drawText(220.0f, y + 9.0f, 0.36f, eq ? rgba(0, 255, 160) : (owned ? rgba(0, 245, 255) : rgba(255, 215, 80)), status);
     }
     drawText(160.0f, 224.0f, 0.30f, rgba(160, 200, 225), "D-PAD UP/DN: SCROLL   L/R: TAB   TAP: EQUIP/BUY", true);
