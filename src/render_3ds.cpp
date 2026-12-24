@@ -162,6 +162,315 @@ void Renderer3DS::drawEnemyVisual(float ex, float ey, int type, float size, floa
     C2D_DrawCircleSolid(ex - size * 0.24f, ey - size * 0.24f, 0.22f, size * 0.34f, rgba(255, 255, 255, 210));
 }
 
+static void drawLineRing(float cx, float cy, float rx, float ry, int segs, float thickness, uint32_t col, float z) {
+    for (int i = 0; i < segs; ++i) {
+        float a0 = (kTwoPi / static_cast<float>(segs)) * i;
+        float a1 = (kTwoPi / static_cast<float>(segs)) * (i + 1);
+        C2D_DrawLine(cx + std::cos(a0) * rx, cy + std::sin(a0) * ry, col,
+                     cx + std::cos(a1) * rx, cy + std::sin(a1) * ry, col, thickness, z);
+    }
+}
+
+static void drawHat(float sx, float sy, int hatIdx, float scale) {
+    if (hatIdx <= 0 || hatIdx >= NUM_HATS) return;
+    // Anchor snugly on the top rim of the hexagon ship (hexR = 8.5f * scale)
+    const float hx = sx;
+    const float hy = sy - 7.3f * scale;
+    const float s = scale;
+
+    auto line = [&](float x0, float y0, float x1, float y1, float w, uint32_t col, float z = 0.38f) {
+        C2D_DrawLine(hx + x0 * s, hy + y0 * s, col, hx + x1 * s, hy + y1 * s, col, w * s, z);
+    };
+    auto rect = [&](float x, float y, float w, float h, uint32_t col, float z = 0.35f) {
+        C2D_DrawRectSolid(hx + x * s, hy + y * s, z, w * s, h * s, col);
+    };
+    auto tri = [&](float x0, float y0, float x1, float y1, float x2, float y2, uint32_t c0, uint32_t c1, uint32_t c2, float z = 0.35f) {
+        C2D_DrawTriangle(hx + x0 * s, hy + y0 * s, c0,
+                         hx + x1 * s, hy + y1 * s, c1,
+                         hx + x2 * s, hy + y2 * s, c2, z);
+    };
+    auto circ = [&](float x, float y, float r, uint32_t col, float z = 0.35f) {
+        C2D_DrawCircleSolid(hx + x * s, hy + y * s, z, r * s, col);
+    };
+    auto quad = [&](float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3,
+                    uint32_t c0, uint32_t c1, uint32_t c2, uint32_t c3, float z = 0.35f) {
+        C2D_DrawTriangle(hx + x0 * s, hy + y0 * s, c0, hx + x1 * s, hy + y1 * s, c1, hx + x2 * s, hy + y2 * s, c2, z);
+        C2D_DrawTriangle(hx + x0 * s, hy + y0 * s, c0, hx + x2 * s, hy + y2 * s, c2, hx + x3 * s, hy + y3 * s, c3, z);
+    };
+
+    switch (hatIdx) {
+        case 1: { // Retro Top Hat: flared crown, shaded charcoal body, cyan ribbon & gold buckle
+            // Tapered crown
+            quad(-5.2f, -8.8f,  5.2f, -8.8f,  4.4f, -0.5f, -4.4f, -0.5f,
+                 rgba(48, 52, 68), rgba(22, 24, 34), rgba(18, 20, 28), rgba(40, 44, 58), 0.35f);
+            // Highlight stripe on left side of crown
+            quad(-3.8f, -8.4f, -1.8f, -8.4f, -1.6f, -2.5f, -3.2f, -2.5f,
+                 rgba(120, 130, 160, 140), rgba(70, 80, 100, 60), rgba(60, 70, 90, 40), rgba(110, 120, 150, 110), 0.36f);
+            // Glowing cyan silk ribbon band + tiny gold buckle
+            rect(-4.55f, -2.8f, 9.1f, 2.0f, rgba(0, 225, 255), 0.37f);
+            rect(-1.2f, -2.9f, 2.4f, 2.2f, rgba(255, 215, 60), 0.38f);
+            rect(-0.5f, -2.3f, 1.0f, 1.0f, rgba(24, 26, 36), 0.39f);
+            // Wide brim with slight sheen & crisp outline
+            rect(-7.8f, -0.8f, 15.6f, 2.1f, rgba(26, 28, 38), 0.36f);
+            line(-7.8f, -0.8f,  7.8f, -0.8f, 0.7f, rgba(160, 175, 205), 0.38f);
+            line(-7.8f,  1.3f,  7.8f,  1.3f, 0.7f, rgba(90, 100, 130), 0.38f);
+            // Crown outline
+            line(-5.2f, -8.8f,  5.2f, -8.8f, 0.7f, rgba(145, 160, 190), 0.38f);
+            line(-5.2f, -8.8f, -4.4f, -0.8f, 0.7f, rgba(130, 145, 175), 0.38f);
+            line( 5.2f, -8.8f,  4.4f, -0.8f, 0.7f, rgba(100, 115, 140), 0.38f);
+            break;
+        }
+        case 2: { // Pirate Captain: curved tricorne, gold braid trim, skull emblem & red feather plume
+            // Red feather plume curving left-up
+            tri(-6.5f, -1.5f, -9.8f, -6.5f, -5.2f, -4.8f, rgba(200, 20, 50), rgba(255, 70, 95), rgba(235, 35, 65), 0.34f);
+            tri(-9.8f, -6.5f, -8.0f, -8.5f, -5.8f, -5.2f, rgba(255, 80, 100), rgba(255, 150, 160), rgba(210, 25, 50), 0.34f);
+            // Main tricorne silhouette (dark navy/charcoal with arched wings)
+            tri(-9.2f,  0.4f, -4.2f, -4.6f,  0.0f,  0.9f, rgba(24, 20, 32), rgba(44, 38, 56), rgba(20, 16, 28), 0.35f);
+            tri( 9.2f,  0.4f,  4.2f, -4.6f,  0.0f,  0.9f, rgba(20, 16, 28), rgba(38, 32, 48), rgba(16, 14, 24), 0.35f);
+            tri(-4.2f, -4.6f,  0.0f, -6.2f,  4.2f, -4.6f, rgba(44, 38, 56), rgba(56, 48, 70), rgba(38, 32, 48), 0.35f);
+            tri(-4.2f, -4.6f,  4.2f, -4.6f,  0.0f,  0.9f, rgba(36, 30, 48), rgba(30, 24, 40), rgba(18, 15, 26), 0.35f);
+            // Gold braid trim
+            line(-9.2f,  0.4f, -4.2f, -4.6f, 0.9f, rgba(255, 215, 60), 0.37f);
+            line(-4.2f, -4.6f,  0.0f, -6.2f, 0.9f, rgba(255, 235, 110), 0.37f);
+            line( 0.0f, -6.2f,  4.2f, -4.6f, 0.9f, rgba(255, 235, 110), 0.37f);
+            line( 4.2f, -4.6f,  9.2f,  0.4f, 0.9f, rgba(255, 215, 60), 0.37f);
+            line(-9.2f,  0.4f,  9.2f,  0.4f, 0.8f, rgba(220, 175, 40), 0.37f);
+            // Tiny crisp skull emblem + crossed bones
+            line(-2.2f, -0.8f,  2.2f, -3.2f, 0.65f, rgba(245, 245, 250), 0.38f);
+            line( 2.2f, -0.8f, -2.2f, -3.2f, 0.65f, rgba(245, 245, 250), 0.38f);
+            circ(0.0f, -2.4f, 1.55f, rgba(250, 250, 255), 0.39f);
+            circ(-0.55f, -2.5f, 0.38f, rgba(24, 20, 32), 0.40f);
+            circ( 0.55f, -2.5f, 0.38f, rgba(24, 20, 32), 0.40f);
+            break;
+        }
+        case 3: { // Viking Helm: riveted steel dome, nose guard, brass sockets & curved ivory horns
+            // Left horn (2-segment curve)
+            tri(-4.5f, -1.2f, -9.2f, -4.2f, -4.2f, -3.4f, rgba(235, 225, 195), rgba(255, 252, 235), rgba(215, 200, 170), 0.34f);
+            tri(-9.2f, -4.2f, -8.8f, -8.4f, -6.5f, -4.6f, rgba(245, 238, 215), rgba(190, 175, 145), rgba(255, 255, 240), 0.34f);
+            // Right horn (2-segment curve)
+            tri( 4.5f, -1.2f,  9.2f, -4.2f,  4.2f, -3.4f, rgba(235, 225, 195), rgba(255, 252, 235), rgba(215, 200, 170), 0.34f);
+            tri( 9.2f, -4.2f,  8.8f, -8.4f,  6.5f, -4.6f, rgba(245, 238, 215), rgba(190, 175, 145), rgba(255, 255, 240), 0.34f);
+            // Horn sockets
+            circ(-4.8f, -2.4f, 1.4f, rgba(195, 155, 70), 0.36f);
+            circ( 4.8f, -2.4f, 1.4f, rgba(195, 155, 70), 0.36f);
+            // Brushed steel dome
+            circ(0.0f, -0.6f, 5.4f, rgba(125, 138, 156), 0.35f);
+            circ(-1.0f, -1.8f, 3.6f, rgba(175, 190, 210), 0.36f);
+            // Flat iron brow band + rivets + nose guard
+            rect(-5.9f, -1.2f, 11.8f, 2.2f, rgba(72, 82, 98), 0.37f);
+            line(-5.9f, -1.2f, 5.9f, -1.2f, 0.65f, rgba(205, 220, 235), 0.38f);
+            circ(-3.6f, -0.1f, 0.55f, rgba(220, 230, 245), 0.39f);
+            circ( 3.6f, -0.1f, 0.55f, rgba(220, 230, 245), 0.39f);
+            rect(-0.8f, -5.8f, 1.6f, 7.2f, rgba(95, 108, 126), 0.38f);
+            circ(0.0f, -0.1f, 0.6f, rgba(240, 210, 120), 0.39f);
+            break;
+        }
+        case 4: { // Neko Visor: dark cyber headband, tall outlined cat ears w/ pastel pink inner & cyan brow bar
+            // Left outer & inner ear
+            tri(-6.8f, -0.2f, -5.0f, -8.2f, -1.2f, -0.2f, rgba(32, 24, 48), rgba(255, 80, 200), rgba(32, 24, 48), 0.35f);
+            tri(-5.6f, -1.0f, -4.8f, -6.2f, -2.5f, -1.0f, rgba(255, 120, 210), rgba(255, 215, 245), rgba(255, 120, 210), 0.36f);
+            line(-6.8f, -0.2f, -5.0f, -8.2f, 0.75f, rgba(255, 100, 215), 0.38f);
+            line(-5.0f, -8.2f, -1.2f, -0.2f, 0.75f, rgba(255, 100, 215), 0.38f);
+            // Right outer & inner ear
+            tri( 1.2f, -0.2f,  5.0f, -8.2f,  6.8f, -0.2f, rgba(32, 24, 48), rgba(255, 80, 200), rgba(32, 24, 48), 0.35f);
+            tri( 2.5f, -1.0f,  4.8f, -6.2f,  5.6f, -1.0f, rgba(255, 120, 210), rgba(255, 215, 245), rgba(255, 120, 210), 0.36f);
+            line( 1.2f, -0.2f,  5.0f, -8.2f, 0.75f, rgba(255, 100, 215), 0.38f);
+            line( 5.0f, -8.2f,  6.8f, -0.2f, 0.75f, rgba(255, 100, 215), 0.38f);
+            // Headband + glowing cyan cyber visor accent
+            rect(-6.8f, -0.9f, 13.6f, 2.0f, rgba(28, 22, 44), 0.37f);
+            line(-5.8f,  0.1f,  5.8f,  0.1f, 0.85f, rgba(0, 245, 255), 0.39f);
+            break;
+        }
+        case 5: { // Star Wizard: wide floppy indigo brim, crooked tall cone, gold belt & twinkling stars
+            // Crooked tall cone (2 segments bending right at tip)
+            tri(-5.4f, -0.8f, -0.8f, -8.5f,  5.4f, -0.8f, rgba(44, 28, 130), rgba(92, 56, 220), rgba(32, 18, 96), 0.35f);
+            tri(-0.8f, -8.5f,  4.8f, -11.4f, 3.2f, -5.2f, rgba(92, 56, 220), rgba(145, 95, 255), rgba(48, 30, 145), 0.35f);
+            // Gold belt band
+            rect(-5.1f, -2.1f, 10.2f, 1.5f, rgba(255, 210, 60), 0.37f);
+            // Wide floppy brim
+            rect(-8.8f, -0.7f, 17.6f, 1.9f, rgba(40, 26, 120), 0.36f);
+            line(-8.8f, -0.7f,  8.8f, -0.7f, 0.7f, rgba(165, 115, 255), 0.38f);
+            line(-8.8f,  1.2f,  8.8f,  1.2f, 0.7f, rgba(95, 65, 195), 0.38f);
+            // Cone outline
+            line(-5.4f, -0.8f, -0.8f, -8.5f, 0.65f, rgba(160, 115, 255), 0.38f);
+            line(-0.8f, -8.5f,  4.8f, -11.4f, 0.65f, rgba(195, 155, 255), 0.38f);
+            // 3 tiny golden star glints
+            circ(-1.4f, -4.6f, 0.9f, rgba(255, 235, 100), 0.39f);
+            circ( 1.6f, -6.2f, 0.75f, rgba(255, 245, 150), 0.39f);
+            circ( 4.2f, -10.8f, 0.85f, rgba(255, 245, 130), 0.39f);
+            break;
+        }
+        case 6: { // Sous Chef: pleated white toque band + lush layered puff crown
+            // Band with subtle pleats
+            rect(-5.2f, -2.8f, 10.4f, 3.8f, rgba(232, 238, 248), 0.36f);
+            line(-3.2f, -2.6f, -3.2f,  0.8f, 0.55f, rgba(185, 198, 220), 0.37f);
+            line(-1.1f, -2.6f, -1.1f,  0.8f, 0.55f, rgba(185, 198, 220), 0.37f);
+            line( 1.1f, -2.6f,  1.1f,  0.8f, 0.55f, rgba(185, 198, 220), 0.37f);
+            line( 3.2f, -2.6f,  3.2f,  0.8f, 0.55f, rgba(185, 198, 220), 0.37f);
+            line(-5.2f,  1.0f,  5.2f,  1.0f, 0.75f, rgba(160, 175, 200), 0.38f);
+            // Layered cloud puffs (cool shading underneath, crisp white tops)
+            circ(-4.2f, -4.6f, 3.2f, rgba(215, 225, 242), 0.34f);
+            circ( 4.2f, -4.6f, 3.2f, rgba(215, 225, 242), 0.34f);
+            circ( 0.0f, -6.2f, 4.1f, rgba(228, 236, 250), 0.34f);
+            circ(-2.2f, -6.4f, 3.3f, rgba(255, 255, 255), 0.35f);
+            circ( 2.2f, -6.2f, 3.2f, rgba(252, 253, 255), 0.35f);
+            circ( 0.0f, -7.2f, 3.4f, rgba(255, 255, 255), 0.35f);
+            break;
+        }
+        case 7: { // Space Sombrero: wide fiesta-embroidered upturned brim + rounded serape crown
+            // Tapered rounded crown
+            quad(-3.0f, -5.8f,  3.0f, -5.8f,  4.4f, -0.5f, -4.4f, -0.5f,
+                 rgba(255, 195, 55), rgba(225, 150, 25), rgba(210, 135, 20), rgba(245, 180, 45), 0.35f);
+            circ(0.0f, -5.6f, 3.0f, rgba(255, 205, 70), 0.35f);
+            // Crimson serape crown band + gold trim
+            rect(-4.1f, -2.5f, 8.2f, 1.5f, rgba(235, 45, 85), 0.37f);
+            line(-4.0f, -2.5f, 4.0f, -2.5f, 0.55f, rgba(0, 245, 255), 0.38f);
+            // Sweeping wide upturned brim
+            rect(-10.2f, -0.7f, 20.4f, 2.2f, rgba(245, 175, 40), 0.36f);
+            tri(-10.2f, -0.7f, -11.4f, -2.4f, -8.5f, -0.7f, rgba(245, 175, 40), rgba(255, 215, 85), rgba(235, 160, 30), 0.36f);
+            tri( 10.2f, -0.7f,  11.4f, -2.4f,  8.5f, -0.7f, rgba(245, 175, 40), rgba(255, 215, 85), rgba(235, 160, 30), 0.36f);
+            line(-11.4f, -2.4f, -10.2f, 1.5f, 0.7f, rgba(160, 95, 10), 0.38f);
+            line( 11.4f, -2.4f,  10.2f, 1.5f, 0.7f, rgba(160, 95, 10), 0.38f);
+            // Fiesta embroidery dots along brim
+            for (int i = -4; i <= 4; ++i) {
+                uint32_t dc = (i % 2 == 0) ? rgba(255, 40, 90) : rgba(0, 245, 200);
+                circ(i * 2.1f, 0.4f, 0.7f, dc, 0.39f);
+            }
+            break;
+        }
+        case 8: { // Propeller Beanie: retro multi-panel dome, ribbed cuff & crisp spinning twin blades
+            // Multi-panel dome (left red, center yellow/green, right cyan)
+            tri(-5.2f, -0.6f, -1.8f, -5.8f,  0.0f, -0.6f, rgba(255, 65, 85), rgba(255, 110, 120), rgba(220, 40, 60), 0.35f);
+            tri(-1.8f, -5.8f,  1.8f, -5.8f,  0.0f, -0.6f, rgba(255, 220, 50), rgba(255, 240, 110), rgba(230, 190, 30), 0.35f);
+            tri( 0.0f, -0.6f,  1.8f, -5.8f,  5.2f, -0.6f, rgba(0, 200, 255), rgba(100, 235, 255), rgba(0, 165, 220), 0.35f);
+            // Snug folded navy cuff
+            rect(-5.6f, -0.8f, 11.2f, 2.0f, rgba(35, 65, 130), 0.37f);
+            line(-5.6f, -0.8f,  5.6f, -0.8f, 0.65f, rgba(120, 165, 245), 0.38f);
+            // Propeller shaft, hub & angled bright blades with motion arcs
+            line(0.0f, -5.8f, 0.0f, -8.2f, 0.9f, rgba(210, 220, 235), 0.37f);
+            tri(0.0f, -8.2f, -7.8f, -9.6f, -6.8f, -7.0f, rgba(255, 235, 80), rgba(255, 180, 30), rgba(255, 215, 50), 0.38f);
+            tri(0.0f, -8.2f,  7.8f, -6.8f,  6.8f, -9.4f, rgba(255, 235, 80), rgba(255, 180, 30), rgba(255, 215, 50), 0.38f);
+            circ(0.0f, -8.2f, 1.1f, rgba(255, 60, 90), 0.39f);
+            break;
+        }
+        case 9: { // Cyber Halo: clean hollow glowing golden-white elliptical ring (NO black hole!)
+            drawLineRing(hx, hy - 5.2f * s, 7.2f * s, 2.4f * s, 24, 2.6f * s, rgba(255, 230, 90, 95), 0.36f);
+            drawLineRing(hx, hy - 5.2f * s, 7.2f * s, 2.4f * s, 24, 1.25f * s, rgba(255, 248, 175, 245), 0.38f);
+            // Subtle cyan cyber diamond nodes flanking the halo
+            circ(-7.2f, -5.2f, 0.95f, rgba(0, 245, 255), 0.39f);
+            circ( 7.2f, -5.2f, 0.95f, rgba(0, 245, 255), 0.39f);
+            break;
+        }
+        case 10: { // Shogun Kabuto: crimson armored bowl, neck guards & sweeping golden kuwagata crest
+            // Flanged neck guards (shikoro)
+            quad(-7.8f,  0.4f, -4.6f, -1.6f, -4.2f,  1.8f, -8.4f,  2.2f,
+                 rgba(155, 20, 35), rgba(185, 28, 45), rgba(120, 14, 26), rgba(130, 16, 28), 0.34f);
+            quad( 4.6f, -1.6f,  7.8f,  0.4f,  8.4f,  2.2f,  4.2f,  1.8f,
+                 rgba(185, 28, 45), rgba(155, 20, 35), rgba(130, 16, 28), rgba(120, 14, 26), 0.34f);
+            // Crimson lacquer armored bowl
+            circ(0.0f, -1.2f, 5.2f, rgba(175, 22, 38), 0.35f);
+            rect(-5.4f, -1.2f, 10.8f, 2.2f, rgba(135, 16, 28), 0.36f);
+            line(-5.4f,  1.0f,  5.4f,  1.0f, 0.85f, rgba(255, 210, 70), 0.37f);
+            // Sweeping golden kuwagata V-crest
+            tri(-0.4f, -2.0f, -8.0f, -8.6f, -3.2f, -4.8f, rgba(255, 215, 60), rgba(255, 245, 150), rgba(220, 165, 30), 0.38f);
+            tri( 0.4f, -2.0f,  8.0f, -8.6f,  3.2f, -4.8f, rgba(255, 215, 60), rgba(255, 245, 150), rgba(220, 165, 30), 0.38f);
+            // Glowing crimson crest gem
+            circ(0.0f, -2.6f, 1.35f, rgba(255, 45, 80), 0.39f);
+            circ(0.0f, -2.6f, 0.6f, rgba(255, 220, 220), 0.40f);
+            break;
+        }
+        case 11: { // Astro Dome: hollow crystal glass bubble, visor glare arc, collar ring & comms antenna
+            float dy = sy;
+            // Side comms antenna
+            C2D_DrawLine(sx + 9.2f * s, dy - 3.5f * s, rgba(210, 225, 240),
+                         sx + 10.6f * s, dy - 11.2f * s, rgba(210, 225, 240), 0.9f * s, 0.34f);
+            C2D_DrawCircleSolid(sx + 10.6f * s, dy - 11.6f * s, 0.35f, 1.15f * s, rgba(255, 100, 40));
+            // Subtle glass dome fill + crisp hollow outer ring
+            C2D_DrawCircleSolid(sx, dy, 0.34f, 10.6f * s, rgba(140, 235, 255, 38));
+            drawLineRing(sx, dy, 10.6f * s, 10.6f * s, 24, 1.1f * s, rgba(190, 245, 255, 220), 0.37f);
+            // Upper-left specular glass reflection arc
+            for (int i = 0; i < 6; ++i) {
+                float a0 = 3.5f + i * 0.22f;
+                float a1 = 3.5f + (i + 1) * 0.22f;
+                C2D_DrawLine(sx + std::cos(a0) * 8.2f * s, dy + std::sin(a0) * 8.2f * s, rgba(255, 255, 255, 190),
+                             sx + std::cos(a1) * 8.2f * s, dy + std::sin(a1) * 8.2f * s, rgba(255, 255, 255, 190), 1.0f * s, 0.38f);
+            }
+            // Metallic collar ring below helmet
+            C2D_DrawRectSolid(sx - 6.8f * s, dy + 8.0f * s, 0.36f, 13.6f * s, 2.2f * s, rgba(220, 230, 242));
+            C2D_DrawRectSolid(sx - 6.8f * s, dy + 8.6f * s, 0.37f, 13.6f * s, 0.8f * s, rgba(255, 120, 40));
+            break;
+        }
+        case 12: { // Abyssal Horns: sweeping curved obsidian-to-crimson horns w/ ember ridges & brow gem
+            // Left sweeping horn
+            tri(-5.4f,  0.4f, -9.2f, -5.0f, -2.0f, -0.4f, rgba(50, 12, 24), rgba(225, 30, 65), rgba(32, 8, 18), 0.35f);
+            tri(-9.2f, -5.0f, -5.8f, -10.2f, -5.4f, -3.4f, rgba(225, 30, 65), rgba(255, 130, 90), rgba(145, 14, 38), 0.35f);
+            line(-5.4f,  0.4f, -9.2f, -5.0f, 0.7f, rgba(255, 80, 100), 0.37f);
+            line(-9.2f, -5.0f, -5.8f, -10.2f, 0.7f, rgba(255, 175, 120), 0.37f);
+            // Right sweeping horn
+            tri( 5.4f,  0.4f,  9.2f, -5.0f,  2.0f, -0.4f, rgba(50, 12, 24), rgba(225, 30, 65), rgba(32, 8, 18), 0.35f);
+            tri( 9.2f, -5.0f,  5.8f, -10.2f,  5.4f, -3.4f, rgba(225, 30, 65), rgba(255, 130, 90), rgba(145, 14, 38), 0.35f);
+            line( 5.4f,  0.4f,  9.2f, -5.0f, 0.7f, rgba(255, 80, 100), 0.37f);
+            line( 9.2f, -5.0f,  5.8f, -10.2f, 0.7f, rgba(255, 175, 120), 0.37f);
+            // Dark brow band + glowing ember gem
+            rect(-5.6f, -0.6f, 11.2f, 1.8f, rgba(30, 12, 22), 0.37f);
+            circ(0.0f, 0.2f, 1.2f, rgba(255, 50, 60), 0.38f);
+            circ(0.0f, 0.2f, 0.55f, rgba(255, 220, 130), 0.39f);
+            break;
+        }
+        case 13: { // Neon Crown: 5 shaded regal spires, outline, pearl tips & ruby/sapphire/emerald jewels
+            // 5 spires
+            tri(-6.4f, -0.8f, -7.2f, -5.8f, -3.6f, -0.8f, rgba(225, 170, 25), rgba(255, 235, 110), rgba(205, 150, 20), 0.35f);
+            tri(-4.2f, -0.8f, -3.4f, -7.4f, -1.2f, -0.8f, rgba(245, 195, 45), rgba(255, 245, 140), rgba(215, 165, 25), 0.35f);
+            tri(-2.4f, -0.8f,  0.0f, -9.0f,  2.4f, -0.8f, rgba(255, 215, 55), rgba(255, 250, 175), rgba(225, 175, 30), 0.35f);
+            tri( 1.2f, -0.8f,  3.4f, -7.4f,  4.2f, -0.8f, rgba(215, 165, 25), rgba(255, 240, 125), rgba(195, 145, 20), 0.35f);
+            tri( 3.6f, -0.8f,  7.2f, -5.8f,  6.4f, -0.8f, rgba(205, 150, 20), rgba(255, 225, 95), rgba(180, 130, 15), 0.35f);
+            // Shaded base band
+            quad(-6.6f, -1.2f,  6.6f, -1.2f,  6.2f,  1.2f, -6.2f,  1.2f,
+                 rgba(255, 220, 70), rgba(210, 155, 20), rgba(180, 125, 15), rgba(235, 185, 35), 0.36f);
+            line(-6.2f,  1.2f,  6.2f,  1.2f, 0.7f, rgba(145, 95, 10), 0.37f);
+            // Pearl spire tips
+            circ(-7.2f, -5.8f, 0.8f, rgba(255, 250, 235), 0.38f);
+            circ(-3.4f, -7.4f, 0.9f, rgba(255, 250, 235), 0.38f);
+            circ( 0.0f, -9.0f, 1.05f, rgba(255, 255, 240), 0.38f);
+            circ( 3.4f, -7.4f, 0.9f, rgba(255, 250, 235), 0.38f);
+            circ( 7.2f, -5.8f, 0.8f, rgba(255, 250, 235), 0.38f);
+            // Jewels along band
+            circ( 0.0f,  0.0f, 1.15f, rgba(255, 34, 85), 0.39f);
+            circ(-3.4f,  0.0f, 0.85f, rgba(0, 245, 255), 0.39f);
+            circ( 3.4f,  0.0f, 0.85f, rgba(0, 245, 255), 0.39f);
+            break;
+        }
+        case 14: { // The Millionaire: gleaming gilded top hat, emerald cash band, $ emblem & diamond glint
+            // Tall gilded crown
+            quad(-5.5f, -10.2f,  5.5f, -10.2f,  4.6f, -0.6f, -4.6f, -0.6f,
+                 rgba(255, 240, 130), rgba(220, 170, 25), rgba(190, 140, 18), rgba(255, 220, 80), 0.35f);
+            // Gleaming vertical sheen
+            quad(-4.0f, -9.8f, -1.6f, -9.8f, -1.4f, -3.0f, -3.4f, -3.0f,
+                 rgba(255, 255, 220, 190), rgba(255, 245, 160, 40), rgba(255, 245, 160, 30), rgba(255, 255, 210, 160), 0.36f);
+            // Emerald cash ribbon band + crisp gold $ medallion
+            rect(-4.7f, -3.2f, 9.4f, 2.2f, rgba(0, 215, 120), 0.37f);
+            circ(0.0f, -2.1f, 1.55f, rgba(255, 235, 95), 0.38f);
+            line(0.0f, -3.1f, 0.0f, -1.1f, 0.55f, rgba(0, 140, 75), 0.39f);
+            line(-0.6f, -2.6f, 0.6f, -2.6f, 0.5f, rgba(0, 140, 75), 0.39f);
+            line(-0.6f, -1.6f, 0.6f, -1.6f, 0.5f, rgba(0, 140, 75), 0.39f);
+            // Wide gilded brim
+            rect(-8.2f, -0.9f, 16.4f, 2.2f, rgba(240, 190, 35), 0.36f);
+            line(-8.2f, -0.9f,  8.2f, -0.9f, 0.75f, rgba(255, 250, 185), 0.38f);
+            line(-8.2f,  1.3f,  8.2f,  1.3f, 0.75f, rgba(160, 110, 12), 0.38f);
+            // Crown outlines
+            line(-5.5f, -10.2f,  5.5f, -10.2f, 0.75f, rgba(255, 250, 195), 0.38f);
+            line(-5.5f, -10.2f, -4.6f, -0.9f, 0.7f, rgba(255, 240, 160), 0.38f);
+            line( 5.5f, -10.2f,  4.6f, -0.9f, 0.7f, rgba(165, 115, 15), 0.38f);
+            // Diamond glint starburst on upper-right corner
+            line( 5.4f, -11.4f,  5.4f, -7.8f, 0.65f, rgba(255, 255, 255), 0.39f);
+            line( 3.6f,  -9.6f,  7.2f, -9.6f, 0.65f, rgba(255, 255, 255), 0.39f);
+            circ( 5.4f,  -9.6f, 0.9f, rgba(0, 245, 255), 0.40f);
+            break;
+        }
+        default: break;
+    }
+}
+
 void Renderer3DS::drawShip(float sx, float sy, float angle, int skinIdx, int hatIdx, float scale) {
     if (skinIdx < 0 || skinIdx >= NUM_SKINS) skinIdx = 0;
     const SkinDef& sk = kSkins[skinIdx];
@@ -206,73 +515,8 @@ void Renderer3DS::drawShip(float sx, float sy, float angle, int skinIdx, int hat
                         sy + std::sin(angle) * (hexR * 0.55f),
                         0.32f, 2.0f * scale, rgb(sk.thrust));
 
-    // Cosmetic Hats (all 15 supported visually!)
-    float hx = sx;
-    float hy = sy - 8.5f * scale;
-    switch (hatIdx) {
-        case 1: // TOP_HAT
-            C2D_DrawRectSolid(hx - 6 * scale, hy + 2 * scale, 0.35f, 12 * scale, 2 * scale, rgba(20,20,26));
-            C2D_DrawRectSolid(hx - 4 * scale, hy - 5 * scale, 0.35f, 8 * scale, 7 * scale, rgba(20,20,26));
-            C2D_DrawRectSolid(hx - 4 * scale, hy, 0.36f, 8 * scale, 1.5f * scale, rgba(0,245,255));
-            break;
-        case 2: // PIRATE
-            C2D_DrawTriangle(hx - 8 * scale, hy + 2 * scale, rgba(25,20,25),
-                             hx + 8 * scale, hy + 2 * scale, rgba(25,20,25),
-                             hx, hy - 5 * scale, rgba(255,215,0), 0.35f);
-            break;
-        case 3: // VIKING
-            C2D_DrawCircleSolid(hx, hy + 1 * scale, 0.35f, 4.5f * scale, rgba(160,170,185));
-            C2D_DrawTriangle(hx - 4 * scale, hy, rgba(245,245,220), hx - 8 * scale, hy - 5 * scale, rgba(255,255,255), hx - 2 * scale, hy - 2 * scale, rgba(245,245,220), 0.36f);
-            C2D_DrawTriangle(hx + 4 * scale, hy, rgba(245,245,220), hx + 8 * scale, hy - 5 * scale, rgba(255,255,255), hx + 2 * scale, hy - 2 * scale, rgba(245,245,220), 0.36f);
-            break;
-        case 4: // CAT_EARS
-            C2D_DrawTriangle(hx - 6 * scale, hy + 2 * scale, rgba(255,80,200), hx - 3 * scale, hy - 5 * scale, rgba(255,200,240), hx - 1 * scale, hy + 2 * scale, rgba(255,80,200), 0.35f);
-            C2D_DrawTriangle(hx + 1 * scale, hy + 2 * scale, rgba(255,80,200), hx + 3 * scale, hy - 5 * scale, rgba(255,200,240), hx + 6 * scale, hy + 2 * scale, rgba(255,80,200), 0.35f);
-            break;
-        case 5: // WIZARD
-            C2D_DrawTriangle(hx - 6 * scale, hy + 2 * scale, rgba(60,40,180), hx + 6 * scale, hy + 2 * scale, rgba(60,40,180), hx, hy - 9 * scale, rgba(255,230,80), 0.35f);
-            break;
-        case 6: // CHEF
-            C2D_DrawCircleSolid(hx - 3 * scale, hy - 2 * scale, 0.35f, 3.5f * scale, rgba(250,250,255));
-            C2D_DrawCircleSolid(hx + 3 * scale, hy - 2 * scale, 0.35f, 3.5f * scale, rgba(250,250,255));
-            C2D_DrawCircleSolid(hx, hy - 4 * scale, 0.35f, 4.0f * scale, rgba(255,255,255));
-            break;
-        case 7: // SOMBRERO
-            C2D_DrawRectSolid(hx - 9 * scale, hy + 1 * scale, 0.35f, 18 * scale, 2.5f * scale, rgba(255,180,40));
-            C2D_DrawRectSolid(hx - 3.5f * scale, hy - 4 * scale, 0.35f, 7 * scale, 5 * scale, rgba(255,60,80));
-            break;
-        case 8: // BEANIE
-            C2D_DrawCircleSolid(hx, hy + 1 * scale, 0.35f, 4.5f * scale, rgba(0,220,255));
-            C2D_DrawRectSolid(hx - 6 * scale, hy - 4.5f * scale, 0.36f, 12 * scale, 1.5f * scale, rgba(255,220,0));
-            break;
-        case 9: // HALO
-            C2D_DrawCircleSolid(hx, hy - 3 * scale, 0.34f, 6.5f * scale, rgba(255,240,120,120));
-            C2D_DrawCircleSolid(hx, hy - 3 * scale, 0.35f, 4.0f * scale, rgba(4,6,16,255));
-            break;
-        case 10: // SAMURAI
-            C2D_DrawRectSolid(hx - 6 * scale, hy, 0.35f, 12 * scale, 3 * scale, rgba(190,25,40));
-            C2D_DrawTriangle(hx - 6 * scale, hy, rgba(255,215,0), hx, hy - 6 * scale, rgba(255,235,120), hx + 6 * scale, hy, rgba(255,215,0), 0.36f);
-            break;
-        case 11: // ASTRONAUT
-            C2D_DrawCircleSolid(sx, sy, 0.35f, 10.0f * scale, rgba(160,240,255,80));
-            break;
-        case 12: // DEMON
-            C2D_DrawTriangle(hx - 5 * scale, hy + 2 * scale, rgba(255,20,50), hx - 8 * scale, hy - 6 * scale, rgba(255,100,100), hx - 1 * scale, hy + 1 * scale, rgba(180,0,30), 0.35f);
-            C2D_DrawTriangle(hx + 5 * scale, hy + 2 * scale, rgba(255,20,50), hx + 8 * scale, hy - 6 * scale, rgba(255,100,100), hx + 1 * scale, hy + 1 * scale, rgba(180,0,30), 0.35f);
-            break;
-        case 13: // CROWN
-            C2D_DrawRectSolid(hx - 6 * scale, hy, 0.35f, 12 * scale, 3 * scale, rgba(255,215,0));
-            C2D_DrawTriangle(hx - 6 * scale, hy, rgba(255,215,0), hx - 5 * scale, hy - 5 * scale, rgba(0,245,255), hx - 2 * scale, hy, rgba(255,215,0), 0.36f);
-            C2D_DrawTriangle(hx - 2 * scale, hy, rgba(255,215,0), hx, hy - 6 * scale, rgba(255,34,85), hx + 2 * scale, hy, rgba(255,215,0), 0.36f);
-            C2D_DrawTriangle(hx + 2 * scale, hy, rgba(255,215,0), hx + 5 * scale, hy - 5 * scale, rgba(0,245,255), hx + 6 * scale, hy, rgba(255,215,0), 0.36f);
-            break;
-        case 14: // MILLIONAIRE
-            C2D_DrawRectSolid(hx - 6 * scale, hy + 2 * scale, 0.35f, 12 * scale, 2 * scale, rgba(255,215,0));
-            C2D_DrawRectSolid(hx - 4 * scale, hy - 6 * scale, 0.35f, 8 * scale, 8 * scale, rgba(255,235,90));
-            C2D_DrawRectSolid(hx - 4 * scale, hy - 1 * scale, 0.36f, 8 * scale, 2 * scale, rgba(0,255,140));
-            break;
-        default: break;
-    }
+    // Cosmetic Hats (all 15 redesigned, shared between gameplay & Wardrobe preview!)
+    drawHat(sx, sy, hatIdx, scale);
 }
 
 void Renderer3DS::renderTop(const GameSim& sim) {
