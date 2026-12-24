@@ -47,6 +47,7 @@ int GameSim::randInt(int minVal, int maxVal) {
 
 void GameSim::init(const SaveData& initialSave) {
     save = initialSave;
+    slotPreviews[activeSlot] = initialSave;
     saveDirty = false;
     mode = (save.preferredMode < NUM_MODES) ? static_cast<ArenaMode>(save.preferredMode) : MODE_CLASSIC;
     state = STATE_TITLE;
@@ -229,7 +230,7 @@ void GameSim::startRun() {
     player.subOrbitAngle = 0.0f;
     player.orbitalDist = 28.0f;
     player.spinRate = 0.07f;
-    player.magnetRadius = 14.0f + save.magLvl * 7.0f;
+    player.magnetRadius = 4.5f + save.magLvl * 2.2f; // 70% smaller for 400x240, meta sets baseline!
     player.invulnTimer = 45.0f;
     player.hitFlash = 0.0f;
     player.dashTimer = 0.0f;
@@ -565,7 +566,7 @@ void GameSim::applyUpgrade(int upgId) {
             orbitalsCount++;
             break;
         case UPG_MAGNET:
-            player.magnetRadius += 14.0f;
+            player.magnetRadius += 4.5f;
             player.magnetUpgrades++;
             if (player.magnetUpgrades >= 10) player.magnetRadius = 1600.0f;
             break;
@@ -825,6 +826,7 @@ void GameSim::update(const InputState& in) {
         case STATE_ACHIEVEMENTS: updateBackgroundStars(0.3f); updateAchievements(in); break;
         case STATE_ARCHIVE:      updateBackgroundStars(0.3f); updateArchive(in); break;
         case STATE_BESTIARY:     updateBackgroundStars(0.3f); updateBestiary(in); break;
+        case STATE_SAVES:        updateBackgroundStars(0.3f); updateSaves(in); break;
     }
 }
 
@@ -885,7 +887,7 @@ void GameSim::updateTitle(const InputState& in) {
         }
         if (ty >= 208 && ty <= 236) {
             if (tx < 160) { menuCursor = 6; autoStack = !autoStack; sfxEvents |= SFX_UI_OK; }
-            else          { menuCursor = 7; resetSave(); }
+            else          { menuCursor = 7; state = STATE_SAVES; saveSlotCursor = activeSlot; confirmDeleteSlot = -1; sfxEvents |= SFX_UI_OK; }
             return;
         }
     }
@@ -900,7 +902,7 @@ void GameSim::updateTitle(const InputState& in) {
             case 4: state = STATE_ARCHIVE; archiveCursor = 0; sfxEvents |= SFX_UI_OK; break;
             case 5: state = STATE_BESTIARY; bestiaryCursor = 0; sfxEvents |= SFX_UI_OK; break;
             case 6: autoStack = !autoStack; sfxEvents |= SFX_UI_OK; break;
-            case 7: resetSave(); break;
+            case 7: state = STATE_SAVES; saveSlotCursor = activeSlot; confirmDeleteSlot = -1; sfxEvents |= SFX_UI_OK; break;
         }
     }
 }
@@ -1075,6 +1077,85 @@ void GameSim::updateBestiary(const InputState& in) {
     }
 }
 
+void GameSim::updateSaves(const InputState& in) {
+    if (in.pressedB) {
+        confirmDeleteSlot = -1;
+        state = STATE_TITLE;
+        sfxEvents |= SFX_UI_OK;
+        return;
+    }
+    if (in.pressedUp)   { saveSlotCursor = (saveSlotCursor + 2) % 3; confirmDeleteSlot = -1; }
+    if (in.pressedDown) { saveSlotCursor = (saveSlotCursor + 1) % 3; confirmDeleteSlot = -1; }
+
+    if (in.touchJustDown) {
+        int tx = in.touchX, ty = in.touchY;
+        if (ty < 34 && tx > 210) {
+            confirmDeleteSlot = -1;
+            state = STATE_TITLE;
+            sfxEvents |= SFX_UI_OK;
+            return;
+        }
+        // 3 slot rows: y = 44 + i*50 (height 44)
+        for (int i = 0; i < 3; ++i) {
+            int y0 = 44 + i * 50;
+            if (ty >= y0 && ty <= y0 + 44) {
+                saveSlotCursor = i;
+                if (tx >= 224) {
+                    // Delete button tapped
+                    if (confirmDeleteSlot == i) {
+                        pendingSlotDelete = i;
+                        confirmDeleteSlot = -1;
+                        sfxEvents |= SFX_UI_ERR;
+                    } else {
+                        confirmDeleteSlot = i;
+                        sfxEvents |= SFX_UI_OK;
+                    }
+                } else {
+                    // Switch active slot
+                    pendingSlotSwitch = i;
+                    confirmDeleteSlot = -1;
+                    sfxEvents |= SFX_UI_OK;
+                }
+                return;
+            }
+        }
+        // Bottom action strip: [SWITCH] [DELETE]
+        if (ty >= 200 && ty <= 232) {
+            if (tx < 160) {
+                pendingSlotSwitch = saveSlotCursor;
+                confirmDeleteSlot = -1;
+                sfxEvents |= SFX_UI_OK;
+            } else {
+                if (confirmDeleteSlot == saveSlotCursor) {
+                    pendingSlotDelete = saveSlotCursor;
+                    confirmDeleteSlot = -1;
+                    sfxEvents |= SFX_UI_ERR;
+                } else {
+                    confirmDeleteSlot = saveSlotCursor;
+                    sfxEvents |= SFX_UI_OK;
+                }
+            }
+            return;
+        }
+    }
+
+    if (in.pressedA) {
+        pendingSlotSwitch = saveSlotCursor;
+        confirmDeleteSlot = -1;
+        sfxEvents |= SFX_UI_OK;
+    }
+    if (in.pressedX) {
+        if (confirmDeleteSlot == saveSlotCursor) {
+            pendingSlotDelete = saveSlotCursor;
+            confirmDeleteSlot = -1;
+            sfxEvents |= SFX_UI_ERR;
+        } else {
+            confirmDeleteSlot = saveSlotCursor;
+            sfxEvents |= SFX_UI_OK;
+        }
+    }
+}
+
 void GameSim::stepSimulation(const InputState& in) {
     if (hitStop > 0) { hitStop--; return; }
     frames++;
@@ -1222,26 +1303,39 @@ void GameSim::stepSimulation(const InputState& in) {
         sfxEvents |= SFX_SHOOT;
     }
 
-    // Companion drones
+    // Companion drones: autonomously seek nearest enemy slowly (lazy drift toward player if none!)
     for (int i = 0; i < droneCount; ++i) {
         Drone& d = drones[i];
+        int best = -1;
+        float bestD = 1e9f;
+        for (int e = 0; e < enemyCount; ++e) {
+            float dx = enemies[e].x - d.x;
+            float dy = enemies[e].y - d.y;
+            float ds = dx * dx + dy * dy;
+            if (ds < bestD) { bestD = ds; best = e; }
+        }
         float tx = player.x + d.offsetX;
         float ty = player.y + d.offsetY;
-        d.vx = (d.vx + (tx - d.x) * 0.04f) * 0.85f;
-        d.vy = (d.vy + (ty - d.y) * 0.04f) * 0.85f;
-        d.x += d.vx;
-        d.y += d.vy;
+        if (best >= 0) {
+            tx = enemies[best].x;
+            ty = enemies[best].y;
+        }
+        float dx = tx - d.x;
+        float dy = ty - d.y;
+        float dist = std::sqrt(dx * dx + dy * dy);
+        if (dist > 1.0f) {
+            float maxSpd = (best >= 0) ? 1.15f : 0.75f;
+            float targetVx = (dx / dist) * maxSpd;
+            float targetVy = (dy / dist) * maxSpd;
+            d.vx += (targetVx - d.vx) * 0.06f;
+            d.vy += (targetVy - d.vy) * 0.06f;
+        }
+        d.x = clampf(d.x + d.vx, 4.0f, arenaW - 4.0f);
+        d.y = clampf(d.y + d.vy, 4.0f, arenaH - 4.0f);
+
         d.fireTimer -= 1.0f;
-        if (d.fireTimer <= 0.0f && enemyCount > 0 && bulletCount < MAX_BULLETS) {
+        if (d.fireTimer <= 0.0f && best >= 0 && bulletCount < MAX_BULLETS) {
             d.fireTimer = d.fireRate;
-            int best = 0;
-            float bestD = 1e9f;
-            for (int e = 0; e < enemyCount; ++e) {
-                float dx = enemies[e].x - d.x;
-                float dy = enemies[e].y - d.y;
-                float ds = dx * dx + dy * dy;
-                if (ds < bestD) { bestD = ds; best = e; }
-            }
             float a = std::atan2(enemies[best].y - d.y, enemies[best].x - d.x);
             bool evo = (uLevels[UPG_DRONE] >= 10);
             Bullet& b = bullets[bulletCount++];

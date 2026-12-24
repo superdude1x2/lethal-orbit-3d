@@ -172,8 +172,14 @@ struct VoidAnchor {
 };
 
 struct GameSim {
-    // Persistent save
+    // Persistent save & 3 save slots
     SaveData save;
+    SaveData slotPreviews[3];
+    int activeSlot = 0;           // 0, 1, 2
+    int saveSlotCursor = 0;       // 0..2
+    int confirmDeleteSlot = -1;   // -1 = none, 0..2 = awaiting confirm
+    int pendingSlotSwitch = -1;   // handled by main.cpp
+    int pendingSlotDelete = -1;   // handled by main.cpp
     bool saveDirty = false;
 
     // UI state
@@ -323,6 +329,7 @@ private:
     void updateAchievements(const InputState& in);
     void updateArchive(const InputState& in);
     void updateBestiary(const InputState& in);
+    void updateSaves(const InputState& in);
     void updateBackgroundStars(float dt);
 };
 

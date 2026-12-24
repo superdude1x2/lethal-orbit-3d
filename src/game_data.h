@@ -92,7 +92,8 @@ enum ScreenState : int {
     STATE_WARDROBE,
     STATE_ACHIEVEMENTS,
     STATE_ARCHIVE,
-    STATE_BESTIARY
+    STATE_BESTIARY,
+    STATE_SAVES
 };
 
 struct SkinDef {

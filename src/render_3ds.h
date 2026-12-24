@@ -35,6 +35,7 @@ private:
     void renderBottomAchievements(const GameSim& sim);
     void renderBottomArchive(const GameSim& sim);
     void renderBottomBestiary(const GameSim& sim);
+    void renderBottomSaves(const GameSim& sim);
 };
 
 } // namespace ns

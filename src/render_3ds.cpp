@@ -310,6 +310,22 @@ void Renderer3DS::renderTop(const GameSim& sim) {
     // Arena border
     drawRectBorder(ox, oy, sim.arenaW, sim.arenaH, 2.0f, rgba(0,0,0,0), rgba(0, 245, 255, 130));
 
+    // Wardrobe live character preview (clean dark neon grid, no frozen last run!)
+    if (sim.state == STATE_WARDROBE) {
+        float cx = TOP_W * 0.5f;
+        float cy = TOP_H * 0.54f;
+        int previewSkin = (sim.wardrobeTab == 0) ? sim.wardrobeCursor : sim.save.equippedSkin;
+        int previewHat  = (sim.wardrobeTab == 1) ? sim.wardrobeCursor : sim.save.equippedHat;
+        float rot = static_cast<float>(sim.frames) * 0.015f - 1.57f;
+        C2D_DrawCircleSolid(cx, cy, 0.15f, 52.0f, rgb(kSkins[previewSkin].glow, 45));
+        drawShip(cx, cy, rot, previewSkin, previewHat, 2.6f);
+        drawText(cx, 18.0f, 0.60f, rgba(0, 245, 255), "WARDROBE PREVIEW", true);
+        char wb[96];
+        std::snprintf(wb, sizeof(wb), "%s   //   %s", kSkins[previewSkin].name, kHats[previewHat].name);
+        drawText(cx, 206.0f, 0.40f, rgba(235, 245, 255), wb, true);
+        return;
+    }
+
     // Title screen showcase
     if (sim.state == STATE_TITLE) {
         float cx = TOP_W * 0.5f;
@@ -444,7 +460,7 @@ void Renderer3DS::renderTop(const GameSim& sim) {
     }
 
     // Magnet upgrade: faint green dashed ring showing pull radius
-    if (sim.uLevels[UPG_MAGNET] > 0) {
+    if (sim.uLevels[UPG_MAGNET] > 0 || sim.save.magLvl > 0) {
         float mr = std::min(sim.player.magnetRadius, 155.0f);
         int segs = 24;
         float rot = static_cast<float>(sim.frames) * 0.01f;
@@ -473,18 +489,18 @@ void Renderer3DS::renderTop(const GameSim& sim) {
                          px + 14.0f, py + 4.0f + flap * 0.5f, rgba(255, 255, 255, 110), 0.27f);
     }
 
-    // Shield upgrade: hexagonal shield around the player
-    if (sim.deflectorLevel > 0 || sim.uLevels[UPG_PLATING] >= 10) {
+    // Plating/Shield upgrade: secondary hollow hexagon outline around player (thin neon blue, no fill!)
+    if (sim.uLevels[UPG_PLATING] > 0 || sim.deflectorLevel > 0) {
         float px = sim.player.x + ox, py = sim.player.y + oy;
-        float sr = 16.5f;
-        float srot = static_cast<float>(sim.frames) * 0.025f;
-        uint32_t shCol = (sim.uLevels[UPG_PHALANX] >= 10 || sim.uLevels[UPG_PLATING] >= 10)
-                       ? rgb(getEvoColor(sim.save.equippedSkin), 185) : rgba(0, 245, 255, 155);
+        float sr = 16.0f;
+        float srot = sim.player.aimAngle;
+        uint32_t shCol = (sim.uLevels[UPG_PLATING] >= 10 || sim.uLevels[UPG_PHALANX] >= 10)
+                       ? rgb(getEvoColor(sim.save.equippedSkin), 205) : rgba(0, 220, 255, 195);
         for (int i = 0; i < 6; ++i) {
             float a0 = srot + (kTwoPi / 6.0f) * i;
             float a1 = srot + (kTwoPi / 6.0f) * ((i + 1) % 6);
             C2D_DrawLine(px + std::cos(a0) * sr, py + std::sin(a0) * sr, shCol,
-                         px + std::cos(a1) * sr, py + std::sin(a1) * sr, shCol, 1.4f, 0.29f);
+                         px + std::cos(a1) * sr, py + std::sin(a1) * sr, shCol, 1.1f, 0.29f);
         }
     }
 
@@ -578,8 +594,8 @@ void Renderer3DS::renderBottomTitle(const GameSim& sim) {
     // Bottom utility strip (cursors 6..7)
     drawFocusBox(18.0f, 208.0f, 136.0f, 26.0f, rgba(10, 18, 30), rgba(0, 245, 255), sim.menuCursor == 6, sim.frames);
     drawText(86.0f, 214.0f, 0.34f, rgba(200, 240, 255), sim.autoStack ? "AUTO-STACK: ON" : "AUTO-STACK: OFF", true);
-    drawFocusBox(166.0f, 208.0f, 136.0f, 26.0f, rgba(35, 10, 16), rgba(255, 50, 80), sim.menuCursor == 7, sim.frames);
-    drawText(234.0f, 214.0f, 0.34f, rgba(255, 180, 190), "RESET SAVE", true);
+    drawFocusBox(166.0f, 208.0f, 136.0f, 26.0f, rgba(16, 26, 46), rgba(0, 245, 255), sim.menuCursor == 7, sim.frames);
+    drawText(234.0f, 214.0f, 0.34f, rgba(180, 240, 255), "SAVES", true);
 }
 
 void Renderer3DS::renderBottomHud(const GameSim& sim) {
@@ -748,6 +764,42 @@ void Renderer3DS::renderBottomBestiary(const GameSim& sim) {
     drawText(160.0f, 212.0f, 0.32f, rgba(160, 200, 225), "D-PAD UP / DOWN TO BROWSE", true);
 }
 
+
+void Renderer3DS::renderBottomSaves(const GameSim& sim) {
+    drawRectBorder(220.0f, 6.0f, 92.0f, 24.0f, 1.0f, rgba(35, 14, 22), rgba(255, 60, 100));
+    drawText(266.0f, 11.0f, 0.34f, rgba(255, 255, 255), "BACK [B]", true);
+    drawText(12.0f, 10.0f, 0.46f, rgba(0, 245, 255), "SAVE SLOTS");
+
+    for (int i = 0; i < 3; ++i) {
+        const SaveData& sd = sim.slotPreviews[i];
+        bool sel = (sim.saveSlotCursor == i);
+        bool active = (sim.activeSlot == i);
+        float y = 44.0f + i * 50.0f;
+        uint32_t border = active ? rgba(0, 255, 160) : rgba(70, 100, 140);
+        drawFocusBox(12.0f, y, 206.0f, 44.0f, rgba(12, 22, 42), border, sel, sim.frames);
+
+        char tbuf[48];
+        std::snprintf(tbuf, sizeof(tbuf), "SLOT %d%s", i + 1, active ? "  [ACTIVE]" : "");
+        drawText(22.0f, y + 6.0f, 0.40f, active ? rgba(0, 255, 160) : rgba(255, 255, 255), tbuf);
+
+        char sbuf[64];
+        std::snprintf(sbuf, sizeof(sbuf), "BITS:%" PRId32 "  BEST:%" PRId32 "s  K:%" PRId32,
+                      sd.bits, sd.statsMaxSurvive, sd.statsKills);
+        drawText(22.0f, y + 24.0f, 0.30f, rgba(200, 225, 245), sbuf);
+
+        bool confirm = (sim.confirmDeleteSlot == i);
+        drawRectBorder(224.0f, y, 84.0f, 44.0f, 1.5f, confirm ? rgba(130, 18, 30) : rgba(42, 12, 20),
+                       confirm ? rgba(255, 220, 60) : rgba(255, 60, 90));
+        drawText(266.0f, y + 16.0f, 0.32f, rgba(255, 220, 220), confirm ? "CONFIRM?" : "DELETE", true);
+    }
+
+    drawRectBorder(12.0f, 200.0f, 144.0f, 30.0f, 1.2f, rgba(10, 40, 58), rgba(0, 245, 255));
+    drawText(84.0f, 208.0f, 0.36f, rgba(255, 255, 255), "LOAD [A]", true);
+    drawRectBorder(164.0f, 200.0f, 144.0f, 30.0f, 1.2f, rgba(42, 12, 20), rgba(255, 60, 90));
+    drawText(236.0f, 208.0f, 0.36f, rgba(255, 200, 210),
+             sim.confirmDeleteSlot == sim.saveSlotCursor ? "CONFIRM [X]" : "DELETE [X]", true);
+}
+
 void Renderer3DS::renderBottom(const GameSim& sim) {
     C2D_TargetClear(botTarget, rgba(6, 9, 20));
     C2D_SceneBegin(botTarget);
@@ -762,6 +814,7 @@ void Renderer3DS::renderBottom(const GameSim& sim) {
         case STATE_ACHIEVEMENTS: renderBottomAchievements(sim); break;
         case STATE_ARCHIVE:      renderBottomArchive(sim); break;
         case STATE_BESTIARY:     renderBottomBestiary(sim); break;
+        case STATE_SAVES:        renderBottomSaves(sim); break;
     }
 }
 
