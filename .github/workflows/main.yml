@@ -59,7 +59,7 @@ jobs:
       - name: Compile NeonSurvivor.3dsx and NeonSurvivor.cia
         run: |
           set -e
-          source /etc/profile.d/devkit-env.sh
+          . /etc/profile.d/devkit-env.sh
           make clean
           make all
           ls -lh NeonSurvivor.3dsx NeonSurvivor.cia
