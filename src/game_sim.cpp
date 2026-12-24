@@ -386,7 +386,7 @@ void GameSim::spawnEnemy(int forcedType) {
         case ENEMY_JUGGERNAUT:
             e.size = 15.0f; e.maxHp = 120.0f * timeScale; e.speed = 0.48f; break;
         case ENEMY_VOID_CALLER:
-            e.size = 8.0f; e.maxHp = 22.0f * timeScale; e.speed = 0.0f; break;
+            e.size = 8.0f; e.maxHp = 22.0f * timeScale; e.speed = 0.72f; break;
         case ENEMY_AEGIS:
             e.size = 10.5f; e.maxHp = 65.0f * timeScale; e.speed = 0.78f; break;
         default:
@@ -400,7 +400,7 @@ void GameSim::spawnBossWave() {
     bossesSpawnedCount++;
     int tier = bossesSpawnedCount;
     nextBossThreshold = (bossesSpawnedCount + 1) * 60;
-    int numBosses = (tier >= 5 && tier % 3 == 0) ? 2 : 1;
+    int numBosses = 1 + (tier >= 5 ? (1 + (tier - 5) / 3) : 0); // Monotonic: 1..1..2..2..2..3..
     for (int b = 0; b < numBosses; ++b) {
         if (enemyCount >= MAX_ENEMIES) return;
         float ang = randf() * kTwoPi;
@@ -428,7 +428,7 @@ void GameSim::spawnBossWave() {
         e.bossSnipers = 0;
         e.bossRegenRate = 0.0f;
         e.bossDroneTimer = 180.0f;
-        e.bossSniperTimer = 140.0f;
+        e.bossSniperTimer = 155.0f; // ~10% slower spawn rate (140 * 1.11)
         std::strncpy(e.bossAbilText, "STANDARD", sizeof(e.bossAbilText) - 1);
         e.bossAbilText[sizeof(e.bossAbilText) - 1] = '\0';
 
@@ -606,7 +606,7 @@ void GameSim::applyUpgrade(int upgId) {
             anchorLevel++;
             break;
         case UPG_COMPACT_SHIELD:
-            player.size = std::max(4.0f, player.size * 0.82f);
+            player.size = std::max(2.4f, player.size * 0.72f); // Noticeable shrink on hitbox & visual!
             maxHp = std::max(10.0f, maxHp - 10.0f);
             hp = std::min(hp, maxHp);
             break;
@@ -1481,8 +1481,22 @@ void GameSim::stepSimulation(const InputState& in) {
         float dy = player.y - e.y;
         float dist = std::sqrt(dx * dx + dy * dy);
         if (e.speed > 0.0f && dist > 1.0f) {
-            e.x += (dx / dist) * e.speed * timeMul;
-            e.y += (dy / dist) * e.speed * timeMul;
+            float nx = dx / dist;
+            float ny = dy / dist;
+            if (e.type == ENEMY_VOID_CALLER) {
+                const float prefDist = 115.0f;
+                float radial = 0.0f;
+                if (dist > prefDist + 16.0f)      radial =  1.0f; // Close in when too far
+                else if (dist < prefDist - 16.0f) radial = -1.0f; // Back off when too close
+                float strafe = (i & 1) ? 0.55f : -0.55f;
+                e.x += (nx * radial - ny * strafe) * e.speed * timeMul;
+                e.y += (ny * radial + nx * strafe) * e.speed * timeMul;
+                e.x = clampf(e.x, e.size + 4.0f, arenaW - e.size - 4.0f);
+                e.y = clampf(e.y, e.size + 4.0f, arenaH - e.size - 4.0f);
+            } else {
+                e.x += nx * e.speed * timeMul;
+                e.y += ny * e.speed * timeMul;
+            }
             resolveCircleObstacles(e.x, e.y, e.size);
         }
 
@@ -1490,7 +1504,7 @@ void GameSim::stepSimulation(const InputState& in) {
         if (e.type == ENEMY_VOID_CALLER) {
             e.fireTimer -= timeMul;
             if (e.fireTimer <= 0.0f && enemyBulletCount < MAX_ENEMY_BULLETS) {
-                e.fireTimer = 115.0f;
+                e.fireTimer = 128.0f; // ~10% slower fire rate (115 * 1.11)
                 float a = std::atan2(dy, dx);
                 EnemyBullet& eb = enemyBullets[enemyBulletCount++];
                 eb.x = e.x; eb.y = e.y;
@@ -1534,7 +1548,7 @@ void GameSim::stepSimulation(const InputState& in) {
             if (e.bossSnipers > 0) {
                 e.bossSniperTimer -= timeMul;
                 if (e.bossSniperTimer <= 0.0f && enemyCount < MAX_ENEMIES - 1) {
-                    e.bossSniperTimer = 420.0f;
+                    e.bossSniperTimer = 466.0f; // ~10% slower spawn rate (420 * 1.11)
                     spawnEnemy(ENEMY_VOID_CALLER);
                 }
             }
@@ -1628,11 +1642,15 @@ void GameSim::stepSimulation(const InputState& in) {
         float dy = eb.y - player.y;
         float d = std::sqrt(dx * dx + dy * dy);
 
-        // Phalanx directional shield check (C-Stick aimed!)
-        if (deflectorLevel > 0 && d > 12.0f && d < 28.0f) {
+        // Phalanx directional shield check (INVERTED 180 deg on back side relative to Beam/aim!)
+        float shipScale = player.size / 7.5f;
+        float phMin = 12.0f * shipScale;
+        float phMax = 28.0f * shipScale;
+        if (deflectorLevel > 0 && d > phMin && d < phMax) {
             float bAng = std::atan2(dy, dx);
+            float shieldAng = player.aimAngle + 3.14159265f;
             float halfArc = 0.52f + std::min(0.65f, deflectorLevel * 0.07f);
-            if (std::fabs(wrapAngleDiff(bAng, player.aimAngle)) <= halfArc) {
+            if (std::fabs(wrapAngleDiff(bAng, shieldAng)) <= halfArc) {
                 if (evoPhalanx && bulletCount < MAX_BULLETS) {
                     Bullet& rb = bullets[bulletCount++];
                     rb.x = eb.x; rb.y = eb.y;
