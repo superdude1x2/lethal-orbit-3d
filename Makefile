@@ -21,10 +21,10 @@ DATA        :=
 APP_TITLE       := Neon Survivor: Lethal Orbit
 APP_DESCRIPTION := Native New 3DS neon arena survivor. Left stick move, C-Stick aim.
 APP_AUTHOR      := NeonSurvivor3DS
-APP_ICON        := meta/icon.png
-APP_BANNER      := meta/banner.png
-APP_AUDIO       := meta/audio.wav
-APP_RSF         := meta/app.rsf
+APP_ICON        := $(TOPDIR)/meta/icon.png
+APP_BANNER      := $(TOPDIR)/meta/banner.png
+APP_AUDIO       := $(TOPDIR)/meta/audio.wav
+APP_RSF         := $(TOPDIR)/meta/app.rsf
 UNIQUE_ID       := 0xFF420
 
 #---------------------------------------------------------------------------------
