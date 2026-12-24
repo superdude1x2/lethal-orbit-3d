@@ -1,6 +1,7 @@
 #include "audio_3ds.h"
 #include "game_sim.h"
 #include <3ds.h>
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -14,13 +15,12 @@ static constexpr float kTwoPi = 6.283185307f;
 static ndspWaveBuf s_sfxWb;
 static ndspWaveBuf s_musicWb[2];
 
-// HTML5 version's iconic bassline frequencies: [41, 41, 48, 41, 34, 41, 51, 41] Hz
-static constexpr float kLevelBassNotes[8] = {41.0f, 41.0f, 48.0f, 41.0f, 34.0f, 41.0f, 51.0f, 41.0f};
-static constexpr float kLevelLeadNotes[8] = {164.0f, 0.0f, 196.0f, 164.0f, 146.0f, 0.0f, 220.0f, 196.0f};
+// Upbeat rhythmic "ba, ba, ba, bada" synth pattern (NO droning low notes!)
+static constexpr float kLevelLeadNotes[8] = {329.63f, 329.63f, 329.63f, 392.00f, 329.63f, 293.66f, 392.00f, 440.00f};
+static constexpr bool  kLevelDoubleHit[8] = {false,   false,   false,   true,    false,   false,   true,    false};
 
-// Moody neon synth menu arpeggio
-static constexpr float kMenuPadNotes[4] = {110.0f, 130.81f, 98.0f, 87.31f};
-static constexpr float kMenuArpNotes[8] = {220.0f, 261.63f, 329.63f, 261.63f, 196.0f, 246.94f, 293.66f, 246.94f};
+// Clean upbeat menu arpeggio (no low drone pad)
+static constexpr float kMenuArpNotes[8] = {329.63f, 392.00f, 493.88f, 392.00f, 293.66f, 369.99f, 440.00f, 369.99f};
 
 bool Audio3DS::init() {
     Result rc = ndspInit();
@@ -103,47 +103,36 @@ void Audio3DS::fillMusicBuffer(int bufIdx) {
         float sample = 0.0f;
 
         if (activeTrack == MusicTrack::MENU) {
-            // Moody synth pad + shimmering arpeggio
-            float padFreq = kMenuPadNotes[(pos / (stepSamples * 2u)) & 3u];
+            // Crisp upbeat synth arpeggio (no low drone pad!)
             float arpFreq = kMenuArpNotes[stepIdx];
-            musicPhaseBass += kTwoPi * padFreq / static_cast<float>(kSampleRate);
-            if (musicPhaseBass > kTwoPi) musicPhaseBass -= kTwoPi;
             musicPhaseLead += kTwoPi * arpFreq / static_cast<float>(kSampleRate);
             if (musicPhaseLead > kTwoPi) musicPhaseLead -= kTwoPi;
-
-            float pad = std::sin(musicPhaseBass) * 0.14f + std::sin(musicPhaseBass * 2.0f) * 0.04f;
-            float arpEnv = (1.0f - stepFrac) * (1.0f - stepFrac);
-            float arp = std::sin(musicPhaseLead) * arpEnv * 0.08f;
-            sample = pad + arp;
+            float localF = stepFrac;
+            float env = (localF < 0.05f) ? (localF / 0.05f) : ((1.0f - localF) * (1.0f - localF));
+            sample = std::sin(musicPhaseLead) * env * 0.14f;
         } else {
-            // Driving synthwave bassline [41,41,48,41,34,41,51,41] Hz + subtle pulse + hi-hat
-            float bassFreq = kLevelBassNotes[stepIdx] * pitchMul;
-            musicPhaseBass += kTwoPi * bassFreq / static_cast<float>(kSampleRate);
-            if (musicPhaseBass > kTwoPi) musicPhaseBass -= kTwoPi;
-            // Sawtooth-ish wave via phase normalized -1..1
-            float saw = (musicPhaseBass / kTwoPi) * 2.0f - 1.0f;
-            float bassEnv = 0.55f + 0.45f * (1.0f - stepFrac);
-            float bass = saw * bassEnv * 0.16f;
-
-            // Subtle lead accent
+            // Upbeat rhythmic "ba, ba, ba, bada" melody + crisp hi-hat (no droning low notes!)
             float leadFreq = kLevelLeadNotes[stepIdx] * pitchMul;
-            float lead = 0.0f;
-            if (leadFreq > 1.0f) {
-                musicPhaseLead += kTwoPi * leadFreq / static_cast<float>(kSampleRate);
-                if (musicPhaseLead > kTwoPi) musicPhaseLead -= kTwoPi;
-                float sq = (musicPhaseLead < kTwoPi * 0.5f) ? 1.0f : -1.0f;
-                lead = sq * (1.0f - stepFrac) * (1.0f - stepFrac) * 0.055f;
-            }
+            bool dbl = kLevelDoubleHit[stepIdx];
+            float hitFrac = dbl ? ((stepFrac < 0.5f) ? (stepFrac * 2.0f) : ((stepFrac - 0.5f) * 2.0f)) : stepFrac;
+            float noteFreq = (dbl && stepFrac >= 0.5f) ? (leadFreq * 1.122f) : leadFreq;
 
-            // Crisp hi-hat tick on off-beats
+            musicPhaseLead += kTwoPi * noteFreq / static_cast<float>(kSampleRate);
+            if (musicPhaseLead > kTwoPi) musicPhaseLead -= kTwoPi;
+
+            // Punchy short pluck envelope
+            float env = (hitFrac < 0.04f) ? (hitFrac / 0.04f) : std::max(0.0f, 1.0f - hitFrac * 1.65f);
+            float tone = std::sin(musicPhaseLead) * 0.7f + ((musicPhaseLead < kTwoPi * 0.5f) ? 0.3f : -0.3f);
+            float lead = tone * env * 0.15f;
+
+            // Crisp hi-hat tick
             float hat = 0.0f;
-            if (stepFrac < 0.08f) {
+            if (stepFrac < 0.07f) {
                 uint32_t noise = (pos * 1103515245u + 12345u) >> 16;
                 float n = (static_cast<float>(noise & 0xFFu) / 127.5f) - 1.0f;
-                hat = n * (1.0f - stepFrac / 0.08f) * 0.05f;
+                hat = n * (1.0f - stepFrac / 0.07f) * 0.055f;
             }
-
-            sample = bass + lead + hat;
+            sample = lead + hat;
         }
 
         if (sample > 0.95f) sample = 0.95f;

@@ -171,14 +171,29 @@ void Renderer3DS::drawShip(float sx, float sy, float angle, int skinIdx, int hat
         0.25f
     );
 
-    // Main triangular neon hull
-    C2D_DrawTriangle(
-        rotX( 10.0f,  0.0f), rotY( 10.0f,  0.0f), rgb(sk.rim),
-        rotX( -7.0f, -7.0f), rotY( -7.0f, -7.0f), rgb(sk.core),
-        rotX( -7.0f,  7.0f), rotY( -7.0f,  7.0f), rgb(sk.core),
-        0.3f
-    );
-    C2D_DrawCircleSolid(sx, sy, 0.32f, 2.5f * scale, rgb(sk.rim));
+    // Main hexagonal neon hull (matching Windows version)
+    float hexR = 8.5f * scale;
+    float hxV[6], hyV[6];
+    for (int i = 0; i < 6; ++i) {
+        float a = angle + (kTwoPi / 6.0f) * i;
+        hxV[i] = sx + std::cos(a) * hexR;
+        hyV[i] = sy + std::sin(a) * hexR;
+    }
+    for (int i = 0; i < 6; ++i) {
+        int j = (i + 1) % 6;
+        C2D_DrawTriangle(sx, sy, rgb(sk.core),
+                         hxV[i], hyV[i], rgb(sk.rim),
+                         hxV[j], hyV[j], rgb(sk.rim), 0.30f);
+    }
+    // Crisp glowing hex outline
+    for (int i = 0; i < 6; ++i) {
+        int j = (i + 1) % 6;
+        C2D_DrawLine(hxV[i], hyV[i], rgb(sk.rim), hxV[j], hyV[j], rgb(sk.rim), 1.4f * scale, 0.31f);
+    }
+    // Forward direction nose dot
+    C2D_DrawCircleSolid(sx + std::cos(angle) * (hexR * 0.55f),
+                        sy + std::sin(angle) * (hexR * 0.55f),
+                        0.32f, 2.0f * scale, rgb(sk.thrust));
 
     // Cosmetic Hats (all 15 supported visually!)
     float hx = sx;
@@ -347,14 +362,21 @@ void Renderer3DS::renderTop(const GameSim& sim) {
     float retY = sim.player.y + oy + std::sin(sim.player.aimAngle) * 28.0f;
     C2D_DrawCircleSolid(retX, retY, 0.27f, 2.0f, rgba(255, 220, 80, 180));
 
-    // Orbitals & Sub-shields
+    // Orbitals: glowing white squares spinning around their own center while orbiting!
     bool evoOrb = (sim.uLevels[UPG_ORBITAL] >= 10);
-    ColorRGB oc = evoOrb ? getEvoColor(sim.save.equippedSkin) : ColorRGB{255, 170, 0};
+    ColorRGB oc = evoOrb ? getEvoColor(sim.save.equippedSkin) : ColorRGB{255, 255, 255};
     for (int i = 0; i < sim.orbitalsCount; ++i) {
         float a = sim.player.orbitAngle + (kTwoPi / sim.orbitalsCount) * i;
-        C2D_DrawCircleSolid(sim.player.x + ox + std::cos(a) * sim.player.orbitalDist,
-                            sim.player.y + oy + std::sin(a) * sim.player.orbitalDist,
-                            0.28f, 4.2f, rgb(oc));
+        float obx = sim.player.x + ox + std::cos(a) * sim.player.orbitalDist;
+        float oby = sim.player.y + oy + std::sin(a) * sim.player.orbitalDist;
+        float selfAng = static_cast<float>(sim.frames) * 0.14f + i * 0.8f;
+        float r = 4.6f;
+        float c0 = std::cos(selfAng), s0 = std::sin(selfAng);
+        float px[4] = { obx + ( c0 - s0) * r, obx + (-c0 - s0) * r, obx + (-c0 + s0) * r, obx + ( c0 + s0) * r };
+        float py[4] = { oby + ( s0 + c0) * r, oby + (-s0 + c0) * r, oby + (-s0 - c0) * r, oby + ( s0 - c0) * r };
+        C2D_DrawCircleSolid(obx, oby, 0.26f, 6.2f, rgb(oc, 70)); // soft glow
+        C2D_DrawTriangle(px[0], py[0], rgb(oc), px[1], py[1], rgb(oc), px[2], py[2], rgb(oc), 0.28f);
+        C2D_DrawTriangle(px[0], py[0], rgb(oc), px[2], py[2], rgb(oc), px[3], py[3], rgb(oc), 0.28f);
     }
     for (int i = 0; i < sim.subShieldCount; ++i) {
         float a = sim.player.subOrbitAngle + (kTwoPi / sim.subShieldCount) * i;
@@ -399,6 +421,51 @@ void Renderer3DS::renderTop(const GameSim& sim) {
     for (int i = 0; i < sim.enemyBulletCount; ++i) {
         const EnemyBullet& eb = sim.enemyBullets[i];
         C2D_DrawCircleSolid(eb.x + ox, eb.y + oy, 0.25f, eb.size, eb.fromSniper ? rgba(210, 60, 255) : rgba(255, 60, 80));
+    }
+
+    // Magnet upgrade: faint green dashed ring showing pull radius
+    if (sim.uLevels[UPG_MAGNET] > 0) {
+        float mr = std::min(sim.player.magnetRadius, 155.0f);
+        int segs = 24;
+        float rot = static_cast<float>(sim.frames) * 0.01f;
+        for (int k = 0; k < segs; k += 2) {
+            float a0 = rot + (kTwoPi / segs) * k;
+            float a1 = rot + (kTwoPi / segs) * (k + 1);
+            C2D_DrawLine(sim.player.x + ox + std::cos(a0) * mr,
+                         sim.player.y + oy + std::sin(a0) * mr, rgba(60, 255, 130, 85),
+                         sim.player.x + ox + std::cos(a1) * mr,
+                         sim.player.y + oy + std::sin(a1) * mr, rgba(60, 255, 130, 85), 1.0f, 0.16f);
+        }
+    }
+
+    // Regen upgrade: small angel-style wings flanking player ship
+    if (sim.regenRate > 0.0f) {
+        float px = sim.player.x + ox, py = sim.player.y + oy;
+        float flap = std::sin(static_cast<float>(sim.frames) * 0.12f) * 2.0f;
+        uint32_t wingCol = (sim.uLevels[UPG_NANO_REGEN] >= 10) ? rgba(255, 240, 150, 220) : rgba(200, 255, 230, 195);
+        // Left wing
+        C2D_DrawTriangle(px - 6.0f, py, wingCol,
+                         px - 17.0f, py - 8.0f + flap, wingCol,
+                         px - 14.0f, py + 4.0f + flap * 0.5f, rgba(255, 255, 255, 110), 0.27f);
+        // Right wing
+        C2D_DrawTriangle(px + 6.0f, py, wingCol,
+                         px + 17.0f, py - 8.0f + flap, wingCol,
+                         px + 14.0f, py + 4.0f + flap * 0.5f, rgba(255, 255, 255, 110), 0.27f);
+    }
+
+    // Shield upgrade: hexagonal shield around the player
+    if (sim.deflectorLevel > 0 || sim.uLevels[UPG_PLATING] >= 10) {
+        float px = sim.player.x + ox, py = sim.player.y + oy;
+        float sr = 16.5f;
+        float srot = static_cast<float>(sim.frames) * 0.025f;
+        uint32_t shCol = (sim.uLevels[UPG_PHALANX] >= 10 || sim.uLevels[UPG_PLATING] >= 10)
+                       ? rgb(getEvoColor(sim.save.equippedSkin), 185) : rgba(0, 245, 255, 155);
+        for (int i = 0; i < 6; ++i) {
+            float a0 = srot + (kTwoPi / 6.0f) * i;
+            float a1 = srot + (kTwoPi / 6.0f) * ((i + 1) % 6);
+            C2D_DrawLine(px + std::cos(a0) * sr, py + std::sin(a0) * sr, shCol,
+                         px + std::cos(a1) * sr, py + std::sin(a1) * sr, shCol, 1.4f, 0.29f);
+        }
     }
 
     // Player Ship

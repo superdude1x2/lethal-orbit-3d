@@ -346,12 +346,13 @@ void GameSim::spawnEnemy(int forcedType) {
     if (enemyCount >= MAX_ENEMIES) return;
     int type = forcedType;
     if (type < 0) {
+        // Slow progression: introduce a new enemy type every 2-3 bosses defeated!
         float roll = randf();
-        if (runTimeSec > 90.0f && roll < 0.08f) type = ENEMY_AEGIS;
-        else if (runTimeSec > 55.0f && roll < 0.22f) type = ENEMY_VOID_CALLER;
-        else if (runTimeSec > 70.0f && roll < 0.34f) type = ENEMY_JUGGERNAUT;
-        else if (runTimeSec > 35.0f && roll < 0.50f) type = ENEMY_BRUTE;
-        else if (runTimeSec > 18.0f && roll < 0.72f) type = ENEMY_HUNTER;
+        if (bossesDefeated >= 12 && roll < 0.08f) type = ENEMY_AEGIS;
+        else if (bossesDefeated >= 9 && roll < 0.20f) type = ENEMY_JUGGERNAUT;
+        else if (bossesDefeated >= 6 && roll < 0.34f) type = ENEMY_VOID_CALLER;
+        else if (bossesDefeated >= 4 && roll < 0.50f) type = ENEMY_BRUTE;
+        else if (bossesDefeated >= 2 && roll < 0.72f) type = ENEMY_HUNTER;
         else type = ENEMY_SCRAPPER;
     }
 
@@ -1275,14 +1276,17 @@ void GameSim::stepSimulation(const InputState& in) {
     }
 
     // Enemy spawning
-    if (!isBossPresent() && static_cast<int32_t>(runTimeSec) >= nextBossThreshold) {
+    if (isBossPresent()) {
+        // Normal enemy spawning is PAUSED while a boss is alive!
+        // Only the boss's Void Caller ability (bossSnipers > 0) can summon Void Snipers.
+    } else if (static_cast<int32_t>(runTimeSec) >= nextBossThreshold) {
         spawnBossWave();
     } else {
         spawnTimer -= timeMul;
         if (spawnTimer <= 0.0f) {
-            float rate = std::max(14.0f, 56.0f - runTimeSec * 0.28f);
+            float rate = std::max(18.0f, 58.0f - bossesDefeated * 3.0f);
             spawnTimer = rate;
-            int burst = (runTimeSec > 60.0f) ? 2 : 1;
+            int burst = (bossesDefeated >= 3) ? 2 : 1;
             for (int b = 0; b < burst; ++b) spawnEnemy();
         }
     }

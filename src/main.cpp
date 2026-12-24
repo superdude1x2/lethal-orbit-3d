@@ -13,7 +13,7 @@
 static constexpr const char* kSaveDir  = "sdmc:/3ds/neon_survivor";
 static constexpr const char* kSavePath = "sdmc:/3ds/neon_survivor/save.dat";
 static constexpr const char* kLogPath  = "sdmc:/3ds/neon_survivor/boot.log";
-static constexpr int kStickDeadzone = 15;
+static constexpr int kStickDeadzone = 28; // ~18% radial deadzone to eliminate New 3DS stick drift
 static constexpr float kStickMax = 154.0f;
 
 // Keep GameSim (~40 KB) in .bss instead of on main()'s 32 KB 3DS stack!
@@ -35,8 +35,16 @@ static void readInput(ns::InputState& in, bool prevTouchDown) {
 
     circlePosition cpad{};
     hidCircleRead(&cpad);
-    float mx = (std::abs(cpad.dx) < kStickDeadzone) ? 0.0f : (static_cast<float>(cpad.dx) / kStickMax);
-    float my = (std::abs(cpad.dy) < kStickDeadzone) ? 0.0f : (-static_cast<float>(cpad.dy) / kStickMax);
+    float rx = static_cast<float>(cpad.dx);
+    float ry = -static_cast<float>(cpad.dy);
+    float rLen = std::sqrt(rx * rx + ry * ry);
+    float mx = 0.0f, my = 0.0f;
+    if (rLen > static_cast<float>(kStickDeadzone)) {
+        float norm = (rLen - static_cast<float>(kStickDeadzone)) / (kStickMax - static_cast<float>(kStickDeadzone));
+        if (norm > 1.0f) norm = 1.0f;
+        mx = (rx / rLen) * norm;
+        my = (ry / rLen) * norm;
+    }
 
     if (kHeld & KEY_DLEFT)  mx -= 1.0f;
     if (kHeld & KEY_DRIGHT) mx += 1.0f;
