@@ -861,18 +861,97 @@ void Renderer3DS::renderTop(const GameSim& sim) {
         return;
     }
 
-    // Title screen showcase
+    // Title screen showcase (premium layered synthwave backdrop + animated hero ship)
     if (sim.state == STATE_TITLE) {
-        float cx = TOP_W * 0.5f;
-        float cy = TOP_H * 0.54f;
-        drawShip(cx, cy, -1.57f, sim.save.equippedSkin, sim.save.equippedHat, 2.1f);
+        const float cx = TOP_W * 0.5f;
+        const float cy = TOP_H * 0.54f;
+        const float t = static_cast<float>(sim.frames) * 0.03f;
+        const float bob = std::sin(t * 2.0f) * 3.5f;
+        const float hzY = 148.0f;
+
+        // Deep layered night-sky & lower synthwave floor tint
+        C2D_DrawRectSolid(0.0f, 0.0f, 0.06f, TOP_W, hzY, rgba(4, 8, 22, 235));
+        C2D_DrawRectSolid(0.0f, hzY,  0.06f, TOP_W, TOP_H - hzY, rgba(16, 6, 30, 235));
+
+        // Ambient radial horizon glow + synthwave sun disc behind ship
+        C2D_DrawCircleSolid(cx, hzY - 12.0f, 0.08f, 68.0f, rgba(255, 34, 110, 24));
+        C2D_DrawCircleSolid(cx, hzY - 12.0f, 0.09f, 44.0f, rgba(0, 220, 255, 22));
+        C2D_DrawLine(0.0f, hzY, rgba(0, 245, 255, 40), cx, hzY, rgba(255, 50, 130, 190), 1.6f, 0.11f);
+        C2D_DrawLine(cx, hzY, rgba(255, 50, 130, 190), TOP_W, hzY, rgba(0, 245, 255, 40), 1.6f, 0.11f);
+
+        // Receding perspective floor grid
+        for (int i = -6; i <= 6; ++i) {
+            float botX = cx + i * 56.0f;
+            float topX = cx + i * 11.0f;
+            C2D_DrawLine(topX, hzY, rgba(0, 220, 255, 65),
+                         botX, TOP_H, rgba(255, 34, 110, 95), 1.0f, 0.10f);
+        }
+        float scroll = std::fmod(t * 24.0f, 18.0f);
+        for (int r = 0; r < 6; ++r) {
+            float gy = hzY + 4.0f + r * r * 3.1f + scroll * (0.25f + r * 0.18f);
+            if (gy > TOP_H) continue;
+            uint8_t a = static_cast<uint8_t>(std::min(150.0f, 35.0f + r * 20.0f));
+            C2D_DrawLine(0.0f, gy, rgba(0, 245, 255, a), TOP_W, gy, rgba(255, 40, 120, a), 1.0f, 0.10f);
+        }
+
+        // Drifting ambient neon motes
+        for (int i = 0; i < 8; ++i) {
+            float mx = std::fmod(i * 57.0f + 23.0f, TOP_W);
+            float my = TOP_H - std::fmod(t * (12.0f + (i % 3) * 6.0f) + i * 33.0f, TOP_H);
+            uint32_t mc = (i % 2 == 0) ? rgba(0, 245, 255, 95) : rgba(255, 60, 140, 90);
+            C2D_DrawCircleSolid(mx, my, 0.11f, (i % 3 == 0) ? 2.0f : 1.3f, mc);
+        }
+
+        // Concentric hollow orbital rings around hero ship
+        drawLineRing(cx, cy + bob, 48.0f, 22.0f, 28, 1.0f, rgba(0, 245, 255, 75), 0.16f);
+        drawLineRing(cx, cy + bob, 62.0f, 28.0f, 32, 0.85f, rgba(255, 40, 110, 55), 0.15f);
+
+        // Soft skin-matched radial aura + Hero Ship with bobbing & equipped skin/hat
+        const ColorRGB skGlow = kSkins[sim.save.equippedSkin].glow;
+        C2D_DrawCircleSolid(cx, cy + bob, 0.18f, 34.0f, rgb(skGlow, 42));
+        drawShip(cx, cy + bob, -1.57f, sim.save.equippedSkin, sim.save.equippedHat, 2.15f);
+
+        // 3 orbiting glowing spinning squares matching gameplay orbitals
+        const ColorRGB orbCol = getEvoColor(sim.save.equippedSkin);
         for (int i = 0; i < 3; ++i) {
             float a = sim.player.orbitAngle + (kTwoPi / 3.0f) * i;
-            C2D_DrawCircleSolid(cx + std::cos(a) * 44.0f, cy + std::sin(a) * 44.0f, 0.25f, 4.5f, rgb(getEvoColor(sim.save.equippedSkin)));
+            float oxp = cx + std::cos(a) * 48.0f;
+            float oyp = cy + bob + std::sin(a) * 22.0f;
+            float sa = static_cast<float>(sim.frames) * 0.11f + i;
+            float c0 = std::cos(sa) * 3.8f, s0 = std::sin(sa) * 3.8f;
+            C2D_DrawCircleSolid(oxp, oyp, 0.24f, 6.2f, rgb(orbCol, 70));
+            C2D_DrawTriangle(oxp + c0 - s0, oyp + s0 + c0, rgb(orbCol),
+                             oxp - c0 - s0, oyp - s0 + c0, rgb(orbCol),
+                             oxp - c0 + s0, oyp - s0 - c0, rgb(orbCol), 0.26f);
+            C2D_DrawTriangle(oxp + c0 - s0, oyp + s0 + c0, rgb(orbCol),
+                             oxp - c0 + s0, oyp - s0 - c0, rgb(orbCol),
+                             oxp + c0 + s0, oyp + s0 - c0, rgb(orbCol), 0.26f);
         }
-        drawText(cx, 20.0f, 0.78f, rgba(0, 245, 255), "NEON SURVIVOR", true);
-        drawText(cx, 46.0f, 0.48f, rgba(255, 34, 85), "LETHAL ORBIT  //  NEW 3DS", true);
-        drawText(cx, 212.0f, 0.38f, rgba(170, 220, 240), "L-STICK: MOVE   C-STICK: AIM   TAP BOTTOM TO PLAY", true);
+
+        // Crisp screen-corner framing brackets
+        const float bk = 16.0f;
+        const uint32_t bkCol = rgba(0, 245, 255, 165);
+        C2D_DrawLine(8.0f, 8.0f, bkCol, 8.0f + bk, 8.0f, bkCol, 1.5f, 0.40f);
+        C2D_DrawLine(8.0f, 8.0f, bkCol, 8.0f, 8.0f + bk, bkCol, 1.5f, 0.40f);
+        C2D_DrawLine(TOP_W - 8.0f, 8.0f, bkCol, TOP_W - 8.0f - bk, 8.0f, bkCol, 1.5f, 0.40f);
+        C2D_DrawLine(TOP_W - 8.0f, 8.0f, bkCol, TOP_W - 8.0f, 8.0f + bk, bkCol, 1.5f, 0.40f);
+        C2D_DrawLine(8.0f, TOP_H - 8.0f, bkCol, 8.0f + bk, TOP_H - 8.0f, bkCol, 1.5f, 0.40f);
+        C2D_DrawLine(8.0f, TOP_H - 8.0f, bkCol, 8.0f, TOP_H - 8.0f - bk, bkCol, 1.5f, 0.40f);
+        C2D_DrawLine(TOP_W - 8.0f, TOP_H - 8.0f, bkCol, TOP_W - 8.0f - bk, TOP_H - 8.0f, bkCol, 1.5f, 0.40f);
+        C2D_DrawLine(TOP_W - 8.0f, TOP_H - 8.0f, bkCol, TOP_W - 8.0f, TOP_H - 8.0f - bk, bkCol, 1.5f, 0.40f);
+
+        // Layered glowing Title Logo + crisp subtitle
+        C2D_DrawLine(74.0f, 44.0f, rgba(0, 245, 255, 0), 326.0f, 44.0f, rgba(0, 245, 255, 0), 1.0f, 0.41f);
+        C2D_DrawLine(92.0f, 44.0f, rgba(0, 245, 255, 160), 308.0f, 44.0f, rgba(255, 34, 85, 160), 1.4f, 0.42f);
+        drawText(cx + 1.5f, 20.5f, 0.80f, rgba(0, 120, 180, 190), "NEON SURVIVOR", true);
+        drawText(cx - 1.0f, 18.0f, 0.80f, rgba(255, 34, 110, 120), "NEON SURVIVOR", true);
+        drawText(cx,        19.0f, 0.80f, rgba(215, 252, 255),      "NEON SURVIVOR", true);
+        drawText(cx + 1.0f, 48.0f, 0.46f, rgba(40, 0, 16, 220),     "LETHAL ORBIT  //  NEW 3DS", true);
+        drawText(cx,        47.0f, 0.46f, rgba(255, 58, 112),       "LETHAL ORBIT  //  NEW 3DS", true);
+
+        // Clean bottom control strip pill
+        drawRectBorder(52.0f, 207.0f, 296.0f, 20.0f, 1.0f, rgba(6, 12, 26, 200), rgba(0, 245, 255, 95));
+        drawText(cx, 211.0f, 0.36f, rgba(185, 232, 250), "L-STICK: MOVE   C-STICK: AIM   TAP BOTTOM TO PLAY", true);
         return;
     }
 
@@ -1102,35 +1181,79 @@ void Renderer3DS::renderTop(const GameSim& sim) {
 }
 
 void Renderer3DS::renderBottomTitle(const GameSim& sim) {
-    drawText(160.0f, 10.0f, 0.56f, rgba(0, 245, 255), "COMMAND CONSOLE", true);
+    auto drawMenuCard = [&](float x, float y, float w, float h, uint32_t fill, uint32_t accent,
+                            bool selected, int frames, bool isPrimary = false) {
+    // Soft outer glow halo when focused or primary PLAY button
+    if (selected) {
+        uint8_t ga = static_cast<uint8_t>(60 + 35 * std::sin(static_cast<float>(frames) * 0.16f));
+        C2D_DrawRectSolid(x - 3.0f, y - 3.0f, 0.32f, w + 6.0f, h + 6.0f, rgba(255, 235, 120, ga));
+    } else if (isPrimary) {
+        C2D_DrawRectSolid(x - 2.0f, y - 2.0f, 0.32f, w + 4.0f, h + 4.0f, rgba(0, 245, 255, 42));
+    }
+    // Dark glass body + crisp border
+    drawRectBorder(x, y, w, h, selected ? 2.0f : (isPrimary ? 1.8f : 1.2f), fill,
+                   selected ? rgba(255, 235, 110) : accent);
+    // Subtle top bevel glass sheen
+    C2D_DrawRectSolid(x + 2.0f, y + 2.0f, 0.36f, w - 4.0f, isPrimary ? 9.0f : 6.0f,
+                      rgba(255, 255, 255, isPrimary ? 24 : 14));
+    // Left neon accent edge stripe
+    C2D_DrawRectSolid(x + 2.0f, y + 4.0f, 0.37f, isPrimary ? 4.0f : 3.0f, h - 8.0f,
+                      selected ? rgba(255, 235, 110) : accent);
+    // Crisp focus corner brackets
+    if (selected) {
+        const float bk = 6.0f;
+        const uint32_t fc = rgba(255, 245, 150);
+        C2D_DrawLine(x - 2.0f, y - 2.0f, fc, x - 2.0f + bk, y - 2.0f, fc, 1.4f, 0.42f);
+        C2D_DrawLine(x - 2.0f, y - 2.0f, fc, x - 2.0f, y - 2.0f + bk, fc, 1.4f, 0.42f);
+        C2D_DrawLine(x + w + 2.0f, y + h + 2.0f, fc, x + w + 2.0f - bk, y + h + 2.0f, fc, 1.4f, 0.42f);
+        C2D_DrawLine(x + w + 2.0f, y + h + 2.0f, fc, x + w + 2.0f, y + h + 2.0f - bk, fc, 1.4f, 0.42f);
+    }
+    };
+
+
+    // Subtle outer console bevel & corner framing ticks
+    drawRectBorder(5.0f, 4.0f, BOT_W - 10.0f, BOT_H - 8.0f, 1.0f, rgba(6, 11, 24, 150), rgba(0, 210, 255, 65));
+    C2D_DrawLine(20.0f, 25.0f, rgba(0, 245, 255, 120), 300.0f, 25.0f, rgba(255, 34, 85, 110), 1.0f, 0.35f);
+
+    // Layered header title
+    drawText(161.0f, 9.0f, 0.54f, rgba(0, 100, 140, 200), "COMMAND CONSOLE", true);
+    drawText(160.0f, 8.0f, 0.54f, rgba(0, 245, 255), "COMMAND CONSOLE", true);
+
+    // Status pill showing Bits, Best time & Active Save Slot
+    drawRectBorder(24.0f, 28.0f, 272.0f, 16.0f, 1.0f, rgba(10, 18, 34, 220), rgba(255, 215, 80, 95));
     char buf[64];
-    std::snprintf(buf, sizeof(buf), "BITS: %" PRId32 "   BEST: %" PRId32 "s", sim.save.bits, sim.save.statsMaxSurvive);
-    drawText(160.0f, 30.0f, 0.38f, rgba(255, 220, 80), buf, true);
+    std::snprintf(buf, sizeof(buf), "BITS: %" PRId32 "   BEST: %" PRId32 "s   S%d",
+                  sim.save.bits, sim.save.statsMaxSurvive, sim.activeSlot + 1);
+    drawText(160.0f, 30.0f, 0.36f, rgba(255, 225, 95), buf, true);
 
-    // Arena mode switcher (cursor 0)
-    drawFocusBox(24.0f, 48.0f, 272.0f, 26.0f, rgba(12, 22, 42), rgba(0, 245, 255), sim.menuCursor == 0, sim.frames);
+    // Arena mode switcher (cursor 0) — exact same hitbox/coords
+    drawMenuCard(24.0f, 48.0f, 272.0f, 26.0f, rgba(12, 22, 42, 235), rgba(0, 245, 255), sim.menuCursor == 0, sim.frames);
     std::snprintf(buf, sizeof(buf), "<  MODE: %s  >", kModeNames[sim.mode]);
-    drawText(160.0f, 54.0f, 0.42f, rgba(255, 255, 255), buf, true);
+    drawText(160.0f, 54.0f, 0.42f, rgba(235, 250, 255), buf, true);
 
-    // Play Button (cursor 1)
-    drawFocusBox(24.0f, 82.0f, 272.0f, 38.0f, rgba(0, 80, 100), rgba(0, 245, 255), sim.menuCursor == 1, sim.frames);
+    // Play Button (cursor 1) — elevated hero CTA with exact same hitbox/coords
+    drawMenuCard(24.0f, 82.0f, 272.0f, 38.0f, rgba(0, 88, 118, 245), rgba(0, 250, 255), sim.menuCursor == 1, sim.frames, true);
+    drawRectBorder(27.0f, 85.0f, 266.0f, 32.0f, 0.8f, rgba(0, 0, 0, 0), rgba(140, 255, 255, 95));
+    drawText(161.0f, 93.0f, 0.58f, rgba(0, 30, 46, 220), "INITIALIZE DRIVE  [A]", true);
     drawText(160.0f, 92.0f, 0.58f, rgba(255, 255, 255), "INITIALIZE DRIVE  [A]", true);
 
-    // 2x2 Menu Grid (cursors 2..5)
-    drawFocusBox(18.0f, 128.0f, 136.0f, 34.0f, rgba(18, 22, 40), rgba(180, 120, 255), sim.menuCursor == 2, sim.frames);
-    drawText(86.0f, 139.0f, 0.42f, rgba(235, 220, 255), "WARDROBE", true);
-    drawFocusBox(166.0f, 128.0f, 136.0f, 34.0f, rgba(18, 22, 40), rgba(255, 215, 0), sim.menuCursor == 3, sim.frames);
-    drawText(234.0f, 139.0f, 0.42f, rgba(255, 240, 180), "RECORDS", true);
-    drawFocusBox(18.0f, 168.0f, 136.0f, 34.0f, rgba(18, 22, 40), rgba(0, 220, 255), sim.menuCursor == 4, sim.frames);
-    drawText(86.0f, 179.0f, 0.42f, rgba(190, 245, 255), "ARCHIVE", true);
-    drawFocusBox(166.0f, 168.0f, 136.0f, 34.0f, rgba(18, 22, 40), rgba(255, 60, 100), sim.menuCursor == 5, sim.frames);
-    drawText(234.0f, 179.0f, 0.42f, rgba(255, 190, 205), "BESTIARY", true);
+    // 2x2 Menu Grid (cursors 2..5) — exact same hitboxes/coords
+    drawMenuCard(18.0f, 128.0f, 136.0f, 34.0f, rgba(22, 18, 44, 235), rgba(180, 120, 255), sim.menuCursor == 2, sim.frames);
+    drawText(86.0f, 139.0f, 0.42f, rgba(238, 224, 255), "WARDROBE", true);
+    drawMenuCard(166.0f, 128.0f, 136.0f, 34.0f, rgba(28, 24, 18, 235), rgba(255, 215, 0), sim.menuCursor == 3, sim.frames);
+    drawText(234.0f, 139.0f, 0.42f, rgba(255, 242, 185), "RECORDS", true);
+    drawMenuCard(18.0f, 168.0f, 136.0f, 34.0f, rgba(12, 24, 42, 235), rgba(0, 220, 255), sim.menuCursor == 4, sim.frames);
+    drawText(86.0f, 179.0f, 0.42f, rgba(195, 246, 255), "ARCHIVE", true);
+    drawMenuCard(166.0f, 168.0f, 136.0f, 34.0f, rgba(34, 14, 26, 235), rgba(255, 60, 100), sim.menuCursor == 5, sim.frames);
+    drawText(234.0f, 179.0f, 0.42f, rgba(255, 198, 212), "BESTIARY", true);
 
-    // Bottom utility strip (cursors 6..7)
-    drawFocusBox(18.0f, 208.0f, 136.0f, 26.0f, rgba(10, 18, 30), rgba(0, 245, 255), sim.menuCursor == 6, sim.frames);
-    drawText(86.0f, 214.0f, 0.34f, rgba(200, 240, 255), sim.autoStack ? "AUTO-STACK: ON" : "AUTO-STACK: OFF", true);
-    drawFocusBox(166.0f, 208.0f, 136.0f, 26.0f, rgba(16, 26, 46), rgba(0, 245, 255), sim.menuCursor == 7, sim.frames);
-    drawText(234.0f, 214.0f, 0.34f, rgba(180, 240, 255), "SAVES", true);
+    // Bottom utility strip (cursors 6..7) — exact same hitboxes/coords
+    uint32_t autoAcc = sim.autoStack ? rgba(0, 255, 160) : rgba(0, 210, 255);
+    drawMenuCard(18.0f, 208.0f, 136.0f, 26.0f, rgba(10, 18, 30, 235), autoAcc, sim.menuCursor == 6, sim.frames);
+    drawText(86.0f, 214.0f, 0.34f, sim.autoStack ? rgba(190, 255, 225) : rgba(200, 240, 255),
+             sim.autoStack ? "AUTO-STACK: ON" : "AUTO-STACK: OFF", true);
+    drawMenuCard(166.0f, 208.0f, 136.0f, 26.0f, rgba(16, 26, 46, 235), rgba(0, 245, 255), sim.menuCursor == 7, sim.frames);
+    drawText(234.0f, 214.0f, 0.34f, rgba(185, 242, 255), "SAVES", true);
 }
 
 void Renderer3DS::renderBottomHud(const GameSim& sim) {

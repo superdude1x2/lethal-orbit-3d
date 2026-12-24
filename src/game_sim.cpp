@@ -192,7 +192,7 @@ void GameSim::startRun() {
         if (getUpgradeUnlockBoss(u) == 0) unlockedUpgradesMask |= (1u << u);
     }
     forceChoiceCount = 0;
-    spawnTimer = 25.0f;
+    spawnTimer = 21.0f; // ~20% faster initial spawn (25.0 / 1.20)
     anchorTimer = 0.0f;
     regenRate = 0.0f;
     orbitalsCount = 0;
@@ -1416,7 +1416,7 @@ void GameSim::stepSimulation(const InputState& in) {
     } else {
         spawnTimer -= timeMul;
         if (spawnTimer <= 0.0f) {
-            float rate = std::max(18.0f, 58.0f - bossesDefeated * 3.0f);
+            float rate = std::max(15.0f, (58.0f - bossesDefeated * 3.0f) / 1.20f); // ~20% faster spawn rate
             spawnTimer = rate;
             int burst = (bossesDefeated >= 3) ? 2 : 1;
             for (int b = 0; b < burst; ++b) spawnEnemy();
