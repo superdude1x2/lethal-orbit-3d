@@ -1,0 +1,42 @@
+name: Build New 3DS (.cia & .3dsx)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-3ds:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm:latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install bannertool and makerom
+        run: |
+          set -e
+          apt-get update && apt-get install -y --no-install-recommends curl unzip ca-certificates libstdc++6
+          mkdir -p /tmp/tools && cd /tmp/tools
+          curl -fsSL -o makerom.zip "https://github.com/3DSGuy/Project_CTR/releases/download/makerom-v0.18.4/makerom-v0.18.4-ubuntu_x86_64.zip"
+          unzip -o makerom.zip && chmod +x makerom && mv makerom /usr/local/bin/
+          curl -fsSL -o bannertool.zip "https://github.com/carstene1ns/3ds-bannertool/releases/download/v1.2.0/bannertool-v1.2.0-linux-x86_64.zip"
+          unzip -o bannertool.zip && chmod +x bannertool && mv bannertool /usr/local/bin/
+          makerom -v || true
+          bannertool version || true
+
+      - name: Compile NeonSurvivor.3dsx and NeonSurvivor.cia
+        run: |
+          source /etc/profile.d/devkit-env.sh
+          make clean
+          make all
+          ls -lh NeonSurvivor.3dsx NeonSurvivor.cia
+
+      - name: Upload 3DS Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: NeonSurvivor-New3DS
+          path: |
+            NeonSurvivor.cia
+            NeonSurvivor.3dsx
